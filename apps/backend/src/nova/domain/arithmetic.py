@@ -71,21 +71,55 @@ def word_number(words: list[str]) -> Decimal:
 def expression_text(text: str) -> str:
     text = matching_text(text).translate(str.maketrans({"×": "*", "÷": "/", "−": "-"})).strip()
     text = re.sub(r"^hesapla\s+", "", text)
-    text = re.sub(r"\s+(?:kaç(?:\s+eder)?|ne\s+eder|hesapla)\s*\??$", "", text)
-    return text.removesuffix("?").strip()
+    # Soru son ekini yalnızca ifade sonunda çıkar; ondalık noktasını veya
+    # tanınmayan trailing metni sessizce kesme. Özgün STT metni korunur.
+    text = re.sub(r"\s+(?:kaç(?:tır|\s+eder|\s+yapar)?|ne\s+eder|(?:sonucu\s+)?nedir|sonucu\s+kaç(?:tır)?|hesapla)\s*[.?!]?$", "", text)
+    # STT'nin işlem sözcüğüne eklediği tek duraklama virgülü. Sayılardaki
+    # ondalık virgülü, diğer noktalama ve özgün metin aynen korunur.
+    text = re.sub(r"\b(artı|eksi|çarpı|kere|bölü),(?=\s)", r"\1", text)
+    text = text.removesuffix("?").strip()
+    # Yalnız iki atomik sayı ve açık genitif çarpım yapısı; serbest dil/komut yok.
+    natural = re.fullmatch(r"(.+?)\s+ile\s+(.+?)['’](?:ın|in|un|ün|nın|nin|nun|nün)\s+çarpımı", text)
+    if natural:
+        left, right = natural.groups()
+        for operand in (left, right):
+            parts = tokenize(operand)
+            if not (len(parts)==1 and isinstance(parts[0],Decimal) or
+                    len(parts)==2 and parts[0] in ('+','-') and isinstance(parts[1],Decimal)):
+                raise invalid()
+        return f'{left} * {right}'
+    return text
 
 
 def is_arithmetic(text: str) -> bool:
     key = matching_text(text)
-    expression = expression_text(text)
     if key.startswith("hesapla "):
+        return True
+    try:
+        expression = expression_text(text)
+    except TextError:
+        # Açık çarpım yapısında bozuk operand yine matematik hatasıdır.
         return True
     if re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?", expression):
         return True
-    first = re.match(r"[^\W\d_]+", expression)
-    starting_words = set(NUMBER_WORDS) | {"yüz", "eksi", "artı"} | {name for _, name in SCALES}
-    number_start = bool(expression and expression[0] in "0123456789(+-") or bool(first and first[0] in starting_words)
-    return number_start and bool(re.search(r"[+*/()-]|\b(?:artı|eksi|çarpı|kere|bölü)\b", expression))
+    if expression.startswith(('(', '+', '-')):
+        return True
+    if re.match(r'(?:eksi|artı)\b',expression):
+        return True
+    number = re.match(r'[0-9]+(?:[.,][0-9]+)?',expression)
+    if number:
+        rest=expression[number.end():].lstrip()
+    else:
+        words=set(NUMBER_WORDS)|{'yüz'}|{name for _,name in SCALES}
+        position=0
+        while token:=re.match(r'[^\W\d_]+',expression[position:]):
+            if token[0] not in words:break
+            position+=token.end()
+            while position<len(expression) and expression[position].isspace():position+=1
+        if not position:return False
+        rest=expression[position:]
+    # İşlem ilk sayının hemen ardından gelmeli. “Bir HTTP … time-out” aritmetik değil.
+    return bool(re.match(r'[+*/().,-]|(?:artı|eksi|çarpı|kere|bölü|ile)\b|x(?=\s|[0-9(+-])',rest))
 
 
 def tokenize(expression: str) -> list[str | Decimal]:
@@ -115,7 +149,12 @@ def tokenize(expression: str) -> list[str | Decimal]:
             result.append(word_number(raw[index:end]))
             index = end
             continue
-        if token in OPERATORS:
+        if token == 'x':
+            # Değişken veya executable adı değildir; sadece operand sonrası çarpma.
+            if not result or not (isinstance(result[-1],Decimal) or result[-1]==')'):
+                raise invalid()
+            result.append('*')
+        elif token in OPERATORS:
             result.append(OPERATORS[token])
         elif token in {"+", "-", "*", "/", "(", ")"}:
             result.append(token)
@@ -188,6 +227,8 @@ class Parser:
 
 
 def calculate(text: str) -> tuple[ArithmeticResult, str]:
+    if len(text)>MAX_EXPRESSION_LENGTH:
+        raise limited()
     expression = expression_text(text)
     with localcontext(Context(prec=28, Emax=50, Emin=-50)) as context:
         context.traps[Underflow] = True

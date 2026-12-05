@@ -5,7 +5,8 @@ import { processText, TextProcessingError, type TextReply } from "../src/text";
 import { TextPanel } from "../src/TextPanel";
 
 const reply: TextReply = { api_version: "1", original_text: "2 + 2 kaç?", normalized_text: "2 + 2 kaç?", intent: "arithmetic",
-  reply: "Dört.", action: null, arithmetic: { expression: "2 + 2", value: "4", rounded: false }, external_calls: 0 };
+  reply: "Dört.", action: null, arithmetic: { expression: "2 + 2", value: "4", rounded: false }, external_calls: 0,
+  routing: {schema_version:1,source:'rule',kind:'local_answer',intent:'arithmetic'} };
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("yerel metin arayüzü", () => {

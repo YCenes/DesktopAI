@@ -7,6 +7,8 @@ import ntpath
 import os
 from pathlib import Path, PureWindowsPath
 import subprocess
+import uuid
+import threading
 
 from nova.domain.tasks import TaskError
 
@@ -26,6 +28,7 @@ class WindowsNative:
         if os.name != "nt":
             raise TaskError("WINDOWS_REQUIRED", "Bu araç yalnızca Windows'ta kullanılabilir.", 503)
         self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._leases=threading.local()
         self.kernel.CreateFileW.argtypes = [w.LPCWSTR,w.DWORD,w.DWORD,w.LPVOID,w.DWORD,w.DWORD,w.HANDLE]
         self.kernel.CreateFileW.restype = w.HANDLE
         self.kernel.CloseHandle.argtypes = [w.HANDLE]
@@ -41,8 +44,47 @@ class WindowsNative:
             raise TaskError("WINDOWS_IDENTITY_INVALID", "Windows dizini doğrulanamadı.")
         return Path(buffer.value)
 
+    def known_folder(self, name: str) -> Path:
+        ids={'program_files':'905e63b6-c1bf-494e-b29c-65b732d3d21a',
+             'program_files_x86':'7c5a40ef-a0fb-4bfc-874a-c0f2e0b9fa8e',
+             'local_app_data':'f1b32785-6fba-4fcf-9d55-7b8e7f157091'}
+        if name not in ids:raise TaskError('PATH_DENIED','Native kök kayıtlı değil.',403)
+        shell=ctypes.WinDLL('shell32.dll',winmode=0x800)
+        ole=ctypes.WinDLL('ole32.dll',winmode=0x800)
+        shell.SHGetKnownFolderPath.argtypes=[ctypes.c_void_p,w.DWORD,w.HANDLE,ctypes.POINTER(ctypes.c_void_p)]
+        shell.SHGetKnownFolderPath.restype=ctypes.c_long
+        ole.CoTaskMemFree.argtypes=[ctypes.c_void_p]
+        guid=(ctypes.c_ubyte*16).from_buffer_copy(uuid.UUID(ids[name]).bytes_le)
+        result=ctypes.c_void_p()
+        try:
+            if shell.SHGetKnownFolderPath(ctypes.byref(guid),0,None,ctypes.byref(result))!=0 or not result:
+                raise TaskError('APP_INSTALLATION_UNAVAILABLE','Makine kurulum kökü güvenle çözümlenemedi.',403)
+            return Path(ctypes.wstring_at(result))
+        finally:
+            if result:ole.CoTaskMemFree(result)
+
+    def user_sid(self) -> str:
+        adv=ctypes.WinDLL('advapi32.dll',winmode=0x800)
+        adv.OpenProcessToken.argtypes=[w.HANDLE,w.DWORD,ctypes.POINTER(w.HANDLE)]
+        adv.GetTokenInformation.argtypes=[w.HANDLE,ctypes.c_int,ctypes.c_void_p,w.DWORD,ctypes.POINTER(w.DWORD)]
+        adv.ConvertSidToStringSidW.argtypes=[ctypes.c_void_p,ctypes.POINTER(w.LPWSTR)]
+        self.kernel.GetCurrentProcess.restype=w.HANDLE
+        self.kernel.LocalFree.argtypes=[ctypes.c_void_p]
+        token=w.HANDLE();size=w.DWORD()
+        if not adv.OpenProcessToken(self.kernel.GetCurrentProcess(),8,ctypes.byref(token)):raise TaskError('APP_VERIFICATION_UNAVAILABLE','Kullanıcı kimliği doğrulanamadı.',403)
+        try:
+            adv.GetTokenInformation(token,1,None,0,ctypes.byref(size))
+            if not 0<size.value<65536:raise TaskError('APP_VERIFICATION_UNAVAILABLE','Kullanıcı kimliği boyutu geçersiz.',403)
+            data=ctypes.create_string_buffer(size.value)
+            if not adv.GetTokenInformation(token,1,data,size,ctypes.byref(size)):raise TaskError('APP_VERIFICATION_UNAVAILABLE','Kullanıcı kimliği alınamadı.',403)
+            output=w.LPWSTR()
+            if not adv.ConvertSidToStringSidW(ctypes.cast(data,ctypes.POINTER(ctypes.c_void_p))[0],ctypes.byref(output)):raise TaskError('APP_VERIFICATION_UNAVAILABLE','Kullanıcı SID doğrulanamadı.',403)
+            try:return output.value
+            finally:self.kernel.LocalFree(ctypes.cast(output,ctypes.c_void_p))
+        finally:self.kernel.CloseHandle(token)
+
     @contextmanager
-    def guarded(self, path: Path):
+    def guarded(self, path: Path, *, _parent_leased=False):
         """Tüm ancestor'ları rename/reparse yarışına karşı açık tutar; leaf yazılamaz."""
         text = str(path)
         pure = PureWindowsPath(text)
@@ -52,7 +94,10 @@ class WindowsNative:
         if self.kernel.GetDriveTypeW(pure.anchor) != 3:
             raise TaskError("PATH_DENIED", "Yalnızca yerel sabit disk konumları desteklenir.", 403)
         with ExitStack() as stack:
-            parents = list(reversed(path.parents)) + [path]
+            leases=getattr(self._leases,'paths',{})
+            if _parent_leased and not leases.get(os.path.normcase(str(path.parent))):
+                raise TaskError('PATH_DENIED','Üst dizin lease olmadan child doğrulanamaz.',403)
+            parents = [path] if _parent_leased else list(reversed(path.parents)) + [path]
             leaf_info = None
             for item in parents:
                 is_leaf = item == path
@@ -79,8 +124,17 @@ class WindowsNative:
                 if ntpath.normcase(canonical) != ntpath.normcase(str(item)):
                     raise TaskError("PATH_DENIED", "Konumun gerçek yolu istenen yolla eşleşmiyor.", 403)
                 if is_leaf:
+                    info.handle = handle  # Borrowed; valid only inside this guard.
                     leaf_info = info
-            yield leaf_info
+            key=os.path.normcase(str(path));leases[key]=leases.get(key,0)+1;self._leases.paths=leases
+            try:yield leaf_info
+            finally:
+                leases[key]-=1
+                if not leases[key]:del leases[key]
+
+    def guarded_child(self,path:Path):
+        # Existing same-thread retained parent lease is mandatory, never inferred.
+        return self.guarded(path,_parent_leased=True)
 
     def fingerprint(self, info: FileInformation) -> str:
         data=(info.volume,info.index_high,info.index_low,info.size_high,info.size_low,
@@ -91,6 +145,10 @@ class WindowsNative:
         # Python Windows Popen doğrudan CreateProcessW kullanır. applicationName sabittir;
         # belge argümanı yalnızca kilitli ve doğrulanmış .txt yolundan gelir.
         return self._create_process(image, [str(document)] if document else [])
+
+    def launch_application(self, image: Path) -> int:
+        # Only the guarded registry adapter supplies image; no caller arguments.
+        return self._create_process(image, [])
 
     def _create_process(self,image: Path, arguments: list[str]) -> int:
         environment={key:value for key,value in os.environ.items() if key.upper() in {

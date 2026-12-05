@@ -1,0 +1,13 @@
+{
+  "identifier": "launcher",
+  "description": "Yerel kompakt launcher; görev yürütme, onay, sağlayıcı ayarı ve doğrudan OS erişimi yok.",
+  "windows": ["launcher"],
+  "permissions": [
+    "allow-wake-status",
+    "allow-backend-status",
+    "allow-launcher-snapshot", "allow-launcher-hide", "allow-launcher-ready", "allow-launcher-save",
+    "allow-launcher-chat", "allow-launcher-poll", "allow-launcher-main",
+    "allow-voice-status", "allow-voice-command", "allow-voice-confirm",
+    "core:event:allow-listen", "core:event:allow-unlisten"
+  ]
+}

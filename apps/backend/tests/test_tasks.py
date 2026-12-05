@@ -300,9 +300,10 @@ def test_state_transition_and_reconciliation_boundaries(service):
 
 def test_migration_versions_and_reopen(tmp_path):
     path=tmp_path/'db.sqlite3'; store=TaskStore(path)
-    assert store.conn.execute('PRAGMA user_version').fetchone()[0]==1
+    assert store.conn.execute('PRAGMA user_version').fetchone()[0]==3
     store.migrate(); store.close()
-    with sqlite3.connect(path) as db:db.execute('PRAGMA user_version=99')
+    from contextlib import closing
+    with closing(sqlite3.connect(path)) as connection, connection as db:db.execute('PRAGMA user_version=99')
     code('SCHEMA_UNSUPPORTED',lambda:TaskStore(path))
 
 

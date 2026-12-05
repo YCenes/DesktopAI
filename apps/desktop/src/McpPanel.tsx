@@ -1,0 +1,32 @@
+import {useState,useEffect} from 'react';
+import {mcpState,mcpChange,mcpPreview,mcpSubmit,type McpState,type McpPreview} from './mcp';
+import {type McpName,topics} from './mcpContracts';
+import {type TaskView,taskLabels} from './tasks';
+export function McpResult({task}:{task:TaskView}) {const d=task.result?.details;return <div><p>{taskLabels[task.status]} · {task.result?.message??task.error_code}</p>{d?.completion==='mcp_result'&&<><p>Örnek destek verisi — gerçek sistem ölçümü değildir.</p>{'ids' in d.data?<ul>{d.data.ids.map(x=><li key={x}>{x}</li>)}</ul>:<><strong>{d.data.title}</strong><p>{d.data.advice}</p></>}</>}</div>;}
+export function McpPanel({connected}:{connected:boolean}) {
+ const [state,setState]=useState<McpState|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState<McpPreview|null>(null),[result,setResult]=useState<TaskView|null>(null);
+ const [name,setName]=useState<McpName>('search_topics'),[category,setCategory]=useState('all'),[limit,setLimit]=useState(3),[topic,setTopic]=useState(topics[0]);
+ useEffect(()=>{if(connected)void mcpState().then(setState).catch(()=>setError('Bağlantı durumu okunamadı. Durumu yenileyin.'));},[connected]);
+ async function run(f:()=>Promise<void>){if(busy||!connected)return;setBusy(true);setError('');try{await f();}catch(e){setError(e instanceof Error?e.message:'MCP isteği tamamlanamadı. Durumu yenileyin.');}finally{setBusy(false);}}
+ const change=(op:string,body:Record<string,unknown>={})=>run(async()=>{setPreview(null);setState(await mcpChange(op,body));});
+ const selected=state?.tools.find(t=>t.name===name);
+ const params=name==='search_topics'?{category,limit}:{topic_id:topic};
+ return <section className="task-panel" aria-label="Yerel destek bağlantısı"><h2>Yerel destek bağlantısı</h2><p>CAN örnek destek kataloğu · MCP · salt okunur. Beceri veya bulut modeli gerekmez.</p><p>Yerel sunucu kullanıcı yetkileriyle çalışır; bir sandbox değildir. Yalnız CAN tarafından tanımlanan sunucu başlatılabilir.</p>
+ <button disabled={!connected||busy} onClick={()=>void run(async()=>{setPreview(null);setState(await mcpState());})}>Durumu yenile</button>
+ {state&&<><p role="status">{state.connected?'Bağlı':'Bağlı değil'} · Oturum izni {state.permission_enabled?'açık':'kapalı'} · Araç çağrısı: {state.tool_call_count}</p>
+ {state.failure_code&&<p role="alert">Bağlantı kodu: {state.failure_code}. Durumu yenileyin; gerekirse bağlantıyı kapatıp yeniden açın.</p>}
+ <details><summary>Sunucu kimliği ve güven bilgisi</summary><p>can_help · Protokol {state.protocol} · SDK {state.sdk_version}</p><p className="technical-value">Yapılandırma: {state.config_sha256??'Doğrulanamadı'}</p><p>Sunucu kabulü: {state.server_admitted?'geçerli':'gerekli'}</p></details>
+ <div className="button-row"><button disabled={busy||!connected||state.connected||state.server_admitted||!state.config_sha256} onClick={()=>void change('server_admit',{config_sha256:state.config_sha256})}>Sabit sunucuyu kabul et</button>
+ <button disabled={busy||!connected||state.connected||!state.server_admitted} onClick={()=>void change('connect')}>Bağlantıyı aç</button>
+ <button disabled={busy||!connected||!state.server_admission_id} onClick={()=>void change('disconnect')}>Bağlantıyı kapat</button>
+ <button disabled={busy||!connected||!state.connected||state.discovered} onClick={()=>void change('discover')}>Sunucuyu keşfet</button>
+ <button disabled={busy||!connected||!state.discovered} onClick={()=>void change('list_tools')}>Araçları listele</button></div>
+ <p>Bağlantı ve keşif hiçbir aracı çalıştırmaz. Araç kabulü, etkinleştirme, oturum izni ve görev gönderimi ayrıdır.</p>
+ {state.tools.map(t=><article className="task-card" key={t.name}><h3>{t.name==='search_topics'?'Destek konularını bul':'Destek konusunu oku'}</h3><p>{t.description}</p><p>{t.admitted?'Kabul edildi':'Kabul edilmedi'} · {t.enabled?'Etkin':'Devre dışı'} · Salt okunur</p><details><summary>Araç sözleşmesi ve izin</summary><p>{t.tool_id} · mcp.can_help.read</p><pre>{JSON.stringify(t.input_schema,null,2)}</pre><p className="technical-value">{t.contract_sha256}</p></details><button disabled={busy||!connected||!t.discovered||t.admitted} onClick={()=>void change('tool_admit',{name:t.name,contract_sha256:t.contract_sha256})}>Aracı kabul et</button> <button disabled={busy||!connected||!t.admitted} onClick={()=>void change('tool_enable',{name:t.name,revision:t.revision,enabled:!t.enabled})}>{t.enabled?'Devre dışı bırak':'Etkinleştir'}</button></article>)}
+ <label><input type="checkbox" disabled={busy||!connected||!state.connected} checked={state.permission_enabled} onChange={e=>void change('permission',{revision:state.revision,enabled:e.target.checked})}/> Bu oturumda örnek destek kataloğunu okumaya izin ver</label>
+ <form onSubmit={e=>{e.preventDefault();void run(async()=>setPreview(await mcpPreview(name,params)));}}><label>Araç<select value={name} disabled={busy} onChange={e=>{setName(e.target.value as McpName);setPreview(null);}}><option value="search_topics">Destek konularını bul</option><option value="get_topic">Destek konusunu oku</option></select></label>
+ {name==='search_topics'?<><label>Kategori<select disabled={busy} value={category} onChange={e=>{setCategory(e.target.value);setPreview(null);}}>{['all','memory','storage','power'].map(x=><option key={x}>{x}</option>)}</select></label><label>Sonuç sınırı<input disabled={busy} type="number" min={1} max={3} value={limit} onChange={e=>{setLimit(e.target.valueAsNumber);setPreview(null);}}/></label></>:<label>Konu<select disabled={busy} value={topic} onChange={e=>{setTopic(e.target.value);setPreview(null);}}>{topics.map(x=><option key={x}>{x}</option>)}</select></label>}
+ <button disabled={busy||!connected||!state.connected||!state.permission_enabled||!selected?.admitted||!selected.enabled}>Görevi hazırla</button></form>
+ {preview&&<div className="routing-proposal"><h3>Salt okunur görev önizlemesi</h3><p>{preview.tool_id}</p><pre>{JSON.stringify(preview.arguments.parameters,null,2)}</pre><p>Önizleme 120 saniye geçerlidir. Henüz araç çalışmadı.</p><button disabled={busy||!connected} onClick={()=>void run(async()=>{const p=preview;setPreview(null);setResult(await mcpSubmit(p.ticket,crypto.randomUUID()));setState(await mcpState());})}>Bilgiyi getir</button></div>}
+ </>}{busy&&<p aria-live="polite">İstek işleniyor…</p>}{error&&<p role="alert">{error}</p>}{result&&<McpResult task={result}/>}</section>;
+}

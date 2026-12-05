@@ -1,21 +1,24 @@
+import {type GithubAction,type GithubDetails,isGithub,githubArguments,githubDetails} from './githubMcpContracts';
+import {type McpAction,type McpDetails,isMcp,argumentsValid,detailsValid,same} from './mcpContracts';
 import { invoke } from "@tauri-apps/api/core";
 import { TextProcessingError } from "./text";
+import {type SystemAction,type SystemDetails,isSystemTool,validSystemAction,validSystemDetails,systemResultKinds} from './systemTools';
 
 export type TaskStatus = "queued" | "running" | "awaiting_approval" | "succeeded" | "failed" | "cancelled" | "unknown";
 export const taskLabels: Record<TaskStatus, string> = { queued: "Sırada", running: "Çalışıyor", awaiting_approval: "Onay bekliyor", succeeded: "Başarılı", failed: "Başarısız", cancelled: "İptal edildi", unknown: "Sonuç belirsiz" };
 export type ActionRequest = { task_id: string; action_id: string } & (
   { tool_id: "fake.open_app"; arguments: { app_id: "demo.editor" | "demo.admin" }; scope: "simulation.apps" } |
   { tool_id: "fake.search_files"; arguments: { query: "ornek" | "rapor"; root_id: "synthetic.documents" }; scope: "simulation.files" } |
-  { tool_id: "windows.open_app"; arguments: { app_id: "windows.notepad" }; scope: "windows.apps" } |
+  { tool_id: "windows.open_app"; arguments: { app_id: "windows.notepad" | "windows.explorer" | "windows.edge" | "windows.vscode" }; scope: "windows.apps" } |
   { tool_id: "windows.search_files"; arguments: { root_id: string; query: string }; scope: "windows.files" } |
   { tool_id: "windows.open_file"; arguments: FileArguments; scope: "windows.files" } |
-  { tool_id: "windows.web_search"; arguments: { query: string }; scope: "windows.web" });
+  { tool_id: "windows.web_search"; arguments: { query: string }; scope: "windows.web" } | SystemAction | McpAction | GithubAction);
 export interface FileArguments { root_id: string; relative_path: string; identity: string }
 export interface FileMatch extends FileArguments { size: number }
 export interface ToolDetails { completion: "process_started" | "handoff_requested" | "metadata_search" | "search_submitted"; process_id: number | null; files: FileMatch[]; truncated: boolean }
 export interface TaskView {
   api_version: "1"; simulated: boolean; external_calls: 0; action: ActionRequest; status: TaskStatus;
-  result: { status: "succeeded" | "failed"; message: string; simulated: boolean; details?: ToolDetails | null } | null;
+  result: { status: "succeeded" | "failed"; message: string; simulated: boolean; details?: ToolDetails | SystemDetails | McpDetails | GithubDetails | null } | null;
   error_code: string | null;
   approval: { approval_id: string; action: ActionRequest; risk: "high"; expected_effect: string; expires_at: number; policy_version: string } | null;
   events: { sequence: number; kind: string; status: TaskStatus; created_at: number }[];
@@ -30,7 +33,10 @@ const contract = () => new TextProcessingError("IPC_CONTRACT_ERROR", "Görev yan
 export function validAction(v: unknown): v is ActionRequest {
   if (!object(v) || !keys(v, ["task_id", "action_id", "tool_id", "arguments", "scope"]) || !id(v.task_id) || !id(v.action_id) || !object(v.arguments)) return false;
   const a = v.arguments;
-  if (v.tool_id === "windows.open_app") return keys(a,["app_id"]) && a.app_id === "windows.notepad" && v.scope === "windows.apps";
+  if(isGithub(v.tool_id))return v.scope==='mcp.github.read'&&githubArguments(v.tool_id,a);
+  if(isMcp(v.tool_id))return v.scope==='mcp.can_help.read'&&argumentsValid(v.tool_id,a);
+  if(isSystemTool(v.tool_id))return validSystemAction(v.tool_id,a,v.scope);
+  if (v.tool_id === "windows.open_app") return keys(a,["app_id"]) && ["windows.notepad","windows.explorer","windows.edge","windows.vscode"].includes(String(a.app_id)) && v.scope === "windows.apps";
   if (v.tool_id === "windows.search_files") return keys(a,["root_id","query"]) && root(a.root_id) && bounded(a.query,64) && v.scope === "windows.files";
   if (v.tool_id === "windows.open_file") return validFile(a) && keys(a,["root_id","relative_path","identity"]) && v.scope === "windows.files";
   if (v.tool_id === "windows.web_search") return keys(a,["query"]) && bounded(a.query,256) && !/[:\\\p{Cc}\p{Cf}]/u.test(a.query) && v.scope === "windows.web";
@@ -43,7 +49,7 @@ function validFile(v: Record<string,unknown>): boolean {
 }
 export function sameAction(a: ActionRequest, b: ActionRequest) {
   return a.task_id === b.task_id && a.action_id === b.action_id && a.tool_id === b.tool_id && a.scope === b.scope &&
-    Object.keys(a.arguments).every(k => a.arguments[k as keyof typeof a.arguments] === b.arguments[k as keyof typeof b.arguments]);
+    same(a.arguments,b.arguments);
 }
 export function decodeTask(v: unknown): TaskView {
   if (!object(v) || !keys(v, ["api_version", "simulated", "external_calls", "action", "status", "result", "error_code", "approval", "events"]) ||
@@ -53,9 +59,22 @@ export function decodeTask(v: unknown): TaskView {
   if (v.result !== null && (!object(v.result) || !(keys(v.result, ["status", "message", "simulated"]) || keys(v.result,["status","message","simulated","details"])) || !["succeeded", "failed"].includes(String(v.result.status)) || v.result.status !== v.status || !bounded(v.result.message, 512) || v.result.simulated !== v.simulated)) throw contract();
   if (object(v.result) && v.result.details != null) {
     const d=v.result.details;
+    if(object(d)&&d.completion==='mcp_remote_result'){
+      if(!githubDetails(d)||!isGithub(v.action.tool_id)||d.tool_id!==v.action.tool_id||d.contract_sha256!==v.action.arguments.contract_sha256)throw contract();
+      const p=v.action.arguments.parameters;if(d.repository!==(String(p.owner)+'/'+String(p.repo)).toLowerCase()||(d.data.kind==='file'?(d.data.path!==p.path||d.data.reference!==(p.ref??p.sha)):d.data.per_page!==p.perPage))throw contract();
+    }else if(object(d)&&d.completion==='mcp_result'){
+      if(!detailsValid(d)||!isMcp(v.action.tool_id)||d.tool_id!==v.action.tool_id||d.contract_sha256!==v.action.arguments.contract_sha256)throw contract();
+    }else if(object(d)&&d.completion==='system_snapshot'){
+      if(!validSystemDetails(d)||!isSystemTool(v.action.tool_id)||systemResultKinds[v.action.tool_id]!==d.data.kind)throw contract();
+    }else {
     if (!object(d) || !keys(d,["completion","process_id","files","truncated"]) || !["process_started","handoff_requested","metadata_search","search_submitted"].includes(String(d.completion)) || (d.process_id!==null && (!Number.isInteger(d.process_id) || Number(d.process_id)<=0)) || typeof d.truncated!=="boolean" || !Array.isArray(d.files) || d.files.length>20 || d.files.some(f=>!object(f) || !keys(f,["root_id","relative_path","identity","size"]) || !validFile(f) || !Number.isInteger(f.size) || Number(f.size)<0 || Number(f.size)>10*1024*1024)) throw contract();
   }
+    }
   if (v.status === "succeeded" && v.result === null) throw contract();
+  if(v.status==='succeeded'&&isSystemTool(v.action.tool_id)&&(!object(v.result)||!object(v.result.details)||v.result.details.completion!=='system_snapshot'))throw contract();
+  if(v.status==='succeeded'&&isMcp(v.action.tool_id)&&(!object(v.result)||!detailsValid(v.result.details)))throw contract();
+  if(v.status==='succeeded'&&isGithub(v.action.tool_id)&&(!object(v.result)||!githubDetails(v.result.details)))throw contract();
+  if((isMcp(v.action.tool_id)||isGithub(v.action.tool_id))&&v.approval!==null)throw contract();
   if (v.approval !== null) {
     const a = v.approval;
     if (!object(a) || !keys(a, ["approval_id", "action", "risk", "expected_effect", "expires_at", "policy_version"]) || !id(a.approval_id) || !validAction(a.action) || !sameAction(a.action, v.action) ||

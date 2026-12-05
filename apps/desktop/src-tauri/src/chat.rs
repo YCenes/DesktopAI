@@ -51,6 +51,7 @@ pub struct CloudState {
     pub models: Vec<Model>,
     pub usage: Usage,
     pub simulated: bool,
+    pub routing_fallback: bool,
 }
 
 impl CloudState {
@@ -99,6 +100,8 @@ pub struct CloudConfig {
     pub model_id: String,
     pub monthly_usd: String,
     pub per_task_usd: String,
+    #[serde(default)]
+    pub routing_fallback: bool,
 }
 impl CloudConfig {
     pub fn validate(&self) -> Result<(), TextError> {
@@ -139,9 +142,20 @@ pub struct ChatReply {
     pub estimated_usd: Option<String>,
     pub actual_usd: Option<String>,
     pub usage_known: bool,
+    #[serde(deserialize_with = "crate::routing::required_nullable")]
+    pub routing: Option<crate::routing::RoutingDecision>,
 }
 impl ChatReply {
     pub fn validate(self, id: &str) -> Result<Self, TextError> {
+        if let Some(route) = &self.routing {
+            route.validate()?;
+            if self.status != ChatStatus::Succeeded
+                || (route.is_model()
+                    && !matches!(self.source, ChatSource::Cloud | ChatSource::Fake))
+            {
+                return Err(TextError::contract());
+            }
+        }
         if self.request_id != id
             || self.reply.is_empty()
             || self.reply.chars().count() > 4096
@@ -176,7 +190,7 @@ mod tests {
     use super::*;
     #[test]
     fn cloud_never_carries_action_or_secret() {
-        let value = serde_json::json!({"request_id":"id","status":"succeeded","source":"cloud","reply":"Türkçe yanıt.","intent":"general_chat","action":null,"external_calls":1,"error_code":null,"estimated_usd":"0.001","actual_usd":"0.0001","usage_known":true});
+        let value = serde_json::json!({"routing":null,"request_id":"id","status":"succeeded","source":"cloud","reply":"Türkçe yanıt.","intent":"general_chat","action":null,"external_calls":1,"error_code":null,"estimated_usd":"0.001","actual_usd":"0.0001","usage_known":true});
         assert!(serde_json::from_value::<ChatReply>(value.clone())
             .unwrap()
             .validate("id")

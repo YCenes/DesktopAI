@@ -12,7 +12,7 @@
   "app": {
     "windows": [{ "label": "main", "title": "NOVA", "width": 680, "height": 720, "minWidth": 420, "minHeight": 540 }],
     "security": {
-      "capabilities": ["main"],
+      "capabilities": ["main", "launcher"],
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src 'none'",
       "devCsp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost ws://127.0.0.1:1420; object-src 'none'; base-uri 'none'; frame-src 'none'"
     }

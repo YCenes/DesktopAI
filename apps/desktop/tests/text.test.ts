@@ -5,7 +5,8 @@ import { processText } from "../src/text";
 
 function response(text = "2 + 2 kaç?") {
   return { api_version: "1", original_text: text, normalized_text: text.trim(), intent: "arithmetic", reply: "Dört.",
-    external_calls: 0, action: null, arithmetic: { expression: "2 + 2", value: "4", rounded: false } };
+    external_calls: 0, action: null, arithmetic: { expression: "2 + 2", value: "4", rounded: false },
+    routing: {schema_version:1,source:'rule',kind:'local_answer',intent:'arithmetic'} };
 }
 beforeEach(() => vi.clearAllMocks());
 
@@ -28,6 +29,9 @@ describe("metin IPC sözleşmesi", () => {
   });
   it.each([
     null, { ...response(), external_calls: 1 }, { ...response(), original_text: "değişmiş" },
+    { ...response(), routing: undefined },
+    { ...response(), routing: {schema_version:1,source:'model',kind:'conversation'} },
+    { ...response(), routing: {schema_version:1,source:'rule',kind:'tool_request',tool_id:'shell',arguments:{}} },
     { ...response(), token: "secret" }, { ...response(), intent: "shell" },
     { ...response(), arithmetic: null }, { ...response(), arithmetic: { expression: "2+2", value: "NaN", rounded: false } },
     { ...response(), intent: "action_request", arithmetic: null, action: { operation: "open_application", target: "Chrome", executable: true } },

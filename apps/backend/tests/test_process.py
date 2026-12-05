@@ -35,7 +35,11 @@ def spawn_backend():
 
 
 @pytest.fixture
-def running_backend():
+def running_backend(request,monkeypatch):
+    if hasattr(request,'param'):
+        for name,value in zip(('NOVA_STT_MODEL','NOVA_STT_PROFILE'),request.param):
+            if value is None:monkeypatch.delenv(name,raising=False)
+            else:monkeypatch.setenv(name,value)
     process = spawn_backend()
     token = secrets.token_hex(32)
     try:
@@ -78,6 +82,21 @@ def test_real_child_health_auth_and_secrets(running_backend):
     assert client.get("/api/v1/health", headers={"Origin": "http://evil.example"}).status_code == 403
     assert token not in " ".join(process.args)
     assert token not in address
+
+
+@pytest.mark.parametrize('running_backend,expected',[
+    ((None,None),dict(cfg_model=2,cfg_vad=1,cfg_pad_ms=300)),
+    (('tiny','baseline'),dict(cfg_model=0,cfg_vad=0,cfg_pad_ms=0)),
+    (('base','baseline'),dict(cfg_model=1,cfg_vad=0,cfg_pad_ms=0)),
+    (('small','vad_padded'),dict(cfg_model=2,cfg_vad=1,cfg_pad_ms=300)),
+],indirect=['running_backend'])
+def test_real_child_approved_default_and_process_override(running_backend,expected):
+    _,client,_,_=running_backend
+    response=client.get('/api/v1/voice')
+    assert response.status_code==200
+    view=response.json()
+    assert view['state']=='idle' and not view['microphone_active']
+    assert view['metrics']==expected
 
 
 @pytest.mark.parametrize("shutdown", ["message", "eof"])

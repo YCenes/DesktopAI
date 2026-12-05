@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { TextProcessingError, inputError, intentLabels, type Intent, type TextReply } from './text';
+import {decodeRouting,type RoutingDecision} from './routing';
 
 export interface Usage {
   month:string; monthly_usd:string; per_task_usd:string; recorded_usd:string; reserved_usd:string; remaining_usd:string;
@@ -10,11 +11,13 @@ export interface CloudState {
   provider:'vercel'|'fake'; credential_ready:boolean; enabled:boolean; available:boolean; reason:string|null; model_id:string;
   models:{model_id:string;input_usd_per_million:string;output_usd_per_million:string;price_version:string}[];
   usage:Usage; simulated:boolean;
+  routing_fallback:boolean;
 }
-export interface CloudConfig {enabled:boolean;model_id:string;monthly_usd:string;per_task_usd:string}
+export interface CloudConfig {enabled:boolean;model_id:string;monthly_usd:string;per_task_usd:string;routing_fallback?:boolean}
 export interface ChatReply {
   request_id:string;status:'running'|'succeeded'|'failed'|'cancelled';source:'local'|'offline'|'cloud'|'fake';reply:string;
   intent:Intent;action:TextReply['action'];external_calls:0|1;error_code:string|null;estimated_usd:string|null;actual_usd:string|null;usage_known:boolean;
+  routing:RoutingDecision|null;
 }
 function record(v:unknown):v is Record<string,unknown> {return typeof v==='object' && v!==null && !Array.isArray(v);}
 function keys(v:Record<string,unknown>,expected:string[]) {return Object.keys(v).sort().join()===expected.sort().join();}
@@ -27,7 +30,7 @@ async function ipc(command:string,args?:Record<string,unknown>) {
   }
 }
 export function decodeCloud(v:unknown):CloudState {
-  if(!record(v) || !keys(v,['provider','credential_ready','enabled','available','reason','model_id','models','usage','simulated']) ||
+  if(!record(v) || !keys(v,['provider','credential_ready','enabled','available','reason','model_id','models','usage','simulated','routing_fallback']) || typeof v.routing_fallback!=='boolean' ||
     !['vercel','fake'].includes(String(v.provider)) || typeof v.credential_ready!=='boolean' || typeof v.enabled!=='boolean' || typeof v.available!=='boolean' ||
     v.simulated!==(v.provider==='fake') || (v.reason!==null && (typeof v.reason!=='string' || v.reason.length>512)) || typeof v.model_id!=='string' || v.model_id.length>96 ||
     !Array.isArray(v.models) || v.models.length>4 || !record(v.usage))return fail();
@@ -40,13 +43,14 @@ export function decodeCloud(v:unknown):CloudState {
   return v as unknown as CloudState;
 }
 export function decodeChat(v:unknown,id:string):ChatReply {
-  if(!record(v)||!keys(v,['request_id','status','source','reply','intent','action','external_calls','error_code','estimated_usd','actual_usd','usage_known'])||v.request_id!==id||
+  if(!record(v)||!keys(v,['request_id','status','source','reply','intent','action','external_calls','error_code','estimated_usd','actual_usd','usage_known','routing'])||v.request_id!==id||
     !['running','succeeded','failed','cancelled'].includes(String(v.status))||!['local','offline','cloud','fake'].includes(String(v.source))||
     typeof v.reply!=='string'||!v.reply.length||Array.from(v.reply).length>4096||typeof v.intent!=='string'||!Object.hasOwn(intentLabels,v.intent)||
     v.external_calls!==(v.source==='cloud'?1:0)||typeof v.usage_known!=='boolean'||(v.error_code!==null&&(typeof v.error_code!=='string'||!/^[A-Z_]{1,64}$/.test(v.error_code)))||
     [v.estimated_usd,v.actual_usd].some(x=>x!==null&&!money(x))||(v.intent==='action_request')!==(v.action!==null)||
     (v.source!=='local'&&v.intent!=='general_chat'))return fail();
-  if(v.action!==null && (!record(v.action)||!keys(v.action,['operation','target','executable'])||v.action.executable!==false||typeof v.action.target!=='string'||!v.action.target.length||v.action.target.length>1024||!['open_application','search_files','web_search'].includes(String(v.action.operation))))return fail();
+  if(v.action!==null && (!record(v.action)||!keys(v.action,['operation','target','executable'])||v.action.executable!==false||typeof v.action.target!=='string'||!v.action.target.length||v.action.target.length>1024||!['open_application','search_files','web_search','system_tool'].includes(String(v.action.operation))))return fail();
+  if(v.routing!==null){const route=decodeRouting(v.routing);if(v.status!=='succeeded'||route.source==='model'&&!['cloud','fake'].includes(String(v.source)))return fail();}
   return v as unknown as ChatReply;
 }
 export async function cloudSettings(){return decodeCloud(await ipc('cloud_settings'));}

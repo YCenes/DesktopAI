@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 vi.mock("../src/connection", async (original) => ({
   ...await original<typeof import("../src/connection")>(),
   backendStatus: vi.fn(), restartBackend: vi.fn(),
@@ -12,12 +12,12 @@ describe("Türkçe bağlantı durumları", () => {
   it("ilk istek beklerken bağlanıyor gösterir", () => {
     vi.mocked(backendStatus).mockReturnValue(new Promise(() => {}));
     render(<App />);
-    expect(screen.getByRole("status").textContent).toBe("Bağlanıyor...");
+    expect(within(screen.getByLabelText("Backend bağlantısı")).getByRole("status").textContent).toBe("Bağlanıyor...");
   });
   it("doğrulanmış yanıtla hazır gösterir", async () => {
     vi.mocked(backendStatus).mockResolvedValue({ state: "ready", error_code: null });
     render(<App />);
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Hazır"));
+    await waitFor(() => expect(within(screen.getByLabelText("Backend bağlantısı")).getByRole("status").textContent).toBe("Hazır"));
   });
   it("IPC hatasını kullanıcıya sabit Türkçe metinle bildirir", async () => {
     vi.mocked(backendStatus).mockRejectedValue(new Error("private detail"));
@@ -32,8 +32,8 @@ describe("Türkçe bağlantı durumları", () => {
     render(<App />);
     await screen.findByText("Backend'e bağlanılamadı");
     fireEvent.click(screen.getByRole("button", { name: "Yeniden bağlan" }));
-    expect(screen.getByRole("status").textContent).toBe("Yeniden bağlanılıyor...");
+    expect(within(screen.getByLabelText("Backend bağlantısı")).getByRole("status").textContent).toBe("Yeniden bağlanılıyor...");
     finish({ state: "ready", error_code: null });
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Hazır"));
+    await waitFor(() => expect(within(screen.getByLabelText("Backend bağlantısı")).getByRole("status").textContent).toBe("Hazır"));
   });
 });

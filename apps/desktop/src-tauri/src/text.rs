@@ -37,6 +37,7 @@ pub enum Intent {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ActionOperation {
+    SystemTool,
     OpenApplication,
     SearchFiles,
     WebSearch,
@@ -61,6 +62,7 @@ pub struct ArithmeticResult {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextReply {
+    pub routing: crate::routing::RoutingDecision,
     pub api_version: String,
     pub original_text: String,
     pub normalized_text: String,
@@ -73,6 +75,23 @@ pub struct TextReply {
 
 impl TextReply {
     pub fn validate(self, original: &str) -> Result<Self, TextError> {
+        self.routing.validate()?;
+        if let crate::routing::RoutingDecision::LocalAnswer { intent, .. } = &self.routing {
+            if !matches!(
+                (intent.as_str(), &self.intent),
+                ("greeting", Intent::Greeting) | ("arithmetic", Intent::Arithmetic)
+            ) {
+                return Err(TextError::contract());
+            }
+        }
+        if self.routing.is_model()
+            || matches!(
+                self.routing,
+                crate::routing::RoutingDecision::ToolRequest { .. }
+            ) != self.action.is_some()
+        {
+            return Err(TextError::contract());
+        }
         if self.api_version != "1"
             || self.original_text != original
             || self.external_calls != 0
@@ -115,9 +134,9 @@ mod tests {
     use super::*;
 
     fn action_reply() -> serde_json::Value {
-        serde_json::json!({"api_version":"1","original_text":"Chrome'u aç","normalized_text":"Chrome'u aç",
+        serde_json::json!({"routing":{"schema_version":1,"source":"rule","kind":"tool_request","tool_id":"windows.open_app","arguments":{"app_id":"windows.notepad"}},"api_version":"1","original_text":"Notepad aç","normalized_text":"Notepad aç",
             "intent":"action_request","reply":"Bu aşamada çalıştırmıyorum.","external_calls":0,
-            "action":{"operation":"open_application","target":"Chrome","executable":false},"arithmetic":null})
+            "action":{"operation":"open_application","target":"Not Defteri","executable":false},"arithmetic":null})
     }
 
     #[test]
@@ -136,7 +155,7 @@ mod tests {
     #[test]
     fn action_metadata_cannot_claim_execution_or_cloud_calls() {
         let reply: TextReply = serde_json::from_value(action_reply()).unwrap();
-        assert!(reply.validate("Chrome'u aç").is_ok());
+        assert!(reply.validate("Notepad aç").is_ok());
         for field in ["executable", "external_calls", "intent", "original_text"] {
             let mut value = action_reply();
             match field {
@@ -146,7 +165,7 @@ mod tests {
                 _ => value[field] = serde_json::json!("altered"),
             }
             let reply: TextReply = serde_json::from_value(value).unwrap();
-            assert!(reply.validate("Chrome'u aç").is_err());
+            assert!(reply.validate("Notepad aç").is_err());
         }
         let mut value = action_reply();
         value["token"] = serde_json::json!("unexpected");

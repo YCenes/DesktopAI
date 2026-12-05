@@ -1,0 +1,5 @@
+# Yalnız Windows x64 / CPython 3.13 POC; üretim venv'ine kurmayın.
+# Apache-2.0: sherpa-onnx, sherpa-onnx-core, sentencepiece.
+sherpa-onnx==2.0.2 --hash=sha256:30f40cf797a8623edeed91c66d3b69339b5d7bc7347731a61a490d448c283e66
+sherpa-onnx-core==2.0.2 --hash=sha256:5b2944fc8fc82ba7d2209b5637e296db01c40652abc343c9973ad45146662cd1
+sentencepiece==0.2.3 --hash=sha256:84e9def430ca8cc848b84adb304ffb77bff151cfc7dc66eb881f0385258f536b

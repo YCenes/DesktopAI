@@ -20,7 +20,7 @@ def client():
 
 @pytest.mark.parametrize("text,intent,reply", [
     (" 2 + 2 kaç? ", "arithmetic", "Dört."), ("15 çarpı 4", "arithmetic", "Altmış."),
-    ("Merhaba", "greeting", None), ("Chrome'u aç", "action_request", None),
+    ("Merhaba", "greeting", None), ("Chrome'u aç", "unknown", None),
     ("Python nedir?", "general_chat", None), ("bilinmeyen", "unknown", None),
     ("I\u0307STANBUL 😀", "unknown", None),
 ])
@@ -28,7 +28,7 @@ def test_authenticated_text_contract(client, text, intent, reply):
     response = client.post("/api/v1/text", json={"text": text})
     assert response.status_code == 200
     data = response.json()
-    assert set(data) == {"api_version", "original_text", "normalized_text", "intent", "reply", "action", "arithmetic", "external_calls"}
+    assert set(data) == {"api_version", "original_text", "normalized_text", "intent", "reply", "action", "arithmetic", "external_calls", "routing"}
     assert data["original_text"] == text
     assert data["intent"] == intent
     assert data["external_calls"] == 0

@@ -1,0 +1,119 @@
+{
+  "search_topics": {
+    "name": "search_topics",
+    "description": "\u00d6rnek destek katalo\u011funda s\u0131n\u0131rl\u0131 konu kimliklerini listeler. Ger\u00e7ek makine verisi de\u011fildir.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": [
+            "all",
+            "memory",
+            "storage",
+            "power"
+          ],
+          "maxLength": 64
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        }
+      },
+      "required": [
+        "category",
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "maxItems": 3
+        },
+        "data_origin": {
+          "type": "string",
+          "enum": [
+            "demo"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "ids",
+        "data_origin"
+      ],
+      "additionalProperties": false
+    },
+    "contract_sha256": "c4fdfc94d498142835384c19812dd73ccfd4ed4601410f9c530542996fe67b6b"
+  },
+  "get_topic": {
+    "name": "get_topic",
+    "description": "Se\u00e7ilen \u00f6rnek destek konusunu okur; sistemde de\u011fi\u015fiklik yapmaz.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "topic_id": {
+          "type": "string",
+          "enum": [
+            "memory_basics",
+            "storage_basics",
+            "power_basics"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "topic_id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "topic_id": {
+          "type": "string",
+          "enum": [
+            "memory_basics",
+            "storage_basics",
+            "power_basics"
+          ],
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "advice": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "data_origin": {
+          "type": "string",
+          "enum": [
+            "demo"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "topic_id",
+        "title",
+        "advice",
+        "data_origin"
+      ],
+      "additionalProperties": false
+    },
+    "contract_sha256": "d2c3d17f608469726a41927d8d9da4706ba380eef3a51d6bf588e1374f4e28c5"
+  }
+}

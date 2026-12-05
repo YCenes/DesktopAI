@@ -7,9 +7,11 @@ from nova.domain.tasks import TaskError
 
 
 class TaskRuntime:
-    def __init__(self, path: Path | None, windows_config: Path | None = None):
+    def __init__(self, path: Path | None, windows_config: Path | None = None, *, managed=False, temporary=False):
         self.path = path
         self.windows_config = windows_config
+        self.managed, self.temporary = managed, temporary
+        self.app_permissions = None
         self.service = None
         self._temporary = None
         self._owner = None
@@ -43,6 +45,16 @@ class TaskRuntime:
                 from nova.application.tools import ToolRegistry
                 from nova.infrastructure.windows_tools import WindowsTools
                 self.service = TaskService(self.path,registry=ToolRegistry(WindowsTools(self.windows_config)))
+                if self.managed:
+                    from nova.application.application_permissions import AppPermissionService
+                    from nova.infrastructure.application_permission_store import AppPermissionStore
+                    from nova.integrations.windows_app_identity import WindowsAppVerifier
+                    windows = self.service.registry.windows
+                    self.app_permissions = AppPermissionService(AppPermissionStore(self.path.parent), WindowsAppVerifier(),
+                        session_id=self.service.session_id,legacy_version=windows.policy_version,
+                        legacy_enabled='windows.notepad' in windows.config['enabled_apps'],legacy_pin=windows.config['notepad_sha256'],temporary=self.temporary,
+                        source_path=self.windows_config if self.temporary else None)
+                    windows.app_permissions = self.app_permissions
                 return self.service
             except Exception:
                 self.close()
@@ -50,6 +62,8 @@ class TaskRuntime:
 
     def close(self):
         with self._lock:
+            if self.app_permissions:
+                self.app_permissions.close(); self.app_permissions = None
             if self.service:
                 self.service.close(); self.service = None
             if self._owner:

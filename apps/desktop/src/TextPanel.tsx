@@ -1,7 +1,10 @@
+import {PlanOffer} from './PlanPanel';
+import {ProposalSummary} from './ProposalSummary';
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { inputError, intentLabels, MAX_TEXT_LENGTH, processText, TextProcessingError, type TextReply } from "./text";
+import type { TaskProposal } from "./routing";
 
-export function TextPanel({ connected,onAction }: { connected: boolean;onAction?:(text:string)=>void }) {
+export function TextPanel({ connected,onProposal }: { connected: boolean;onProposal?:(proposal:TaskProposal)=>void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<TextReply | null>(null);
@@ -48,8 +51,13 @@ export function TextPanel({ connected,onAction }: { connected: boolean;onAction?
       {error && <p role="alert">{error}</p>}
       {reply && <div className="text-reply" aria-label="NOVA yanıtı">
         <p role="status">{reply.reply}</p>
-        <p className="note">Algılanan niyet: {intentLabels[reply.intent]}</p>
-        {reply.action && onAction && <button onClick={()=>onAction(reply.original_text)}>İzinli Windows görevine hazırla</button>}
+        <p className="note">Algılanan niyet: {reply.routing.kind==='plan_proposal'?'Plan önerisi':reply.routing.kind === 'clarification' ? 'Açıklama gerekli' : reply.routing.kind === 'unsupported' ? 'Desteklenmeyen istek' : reply.routing.kind === 'conversation' ? 'Genel sohbet' : intentLabels[reply.intent]}</p>
+        {reply.routing.kind==='plan_proposal'&&<PlanOffer connected={connected} text={reply.original_text} route={reply.routing}/>}
+        {reply.routing.kind==='clarification'&&reply.routing.reason==='multiple_intents'&&<PlanOffer connected={connected} text={reply.original_text}/>}
+        {reply.routing.kind === 'tool_request' && <div className="routing-proposal" aria-label="Görev önerisi">
+          <ProposalSummary route={reply.routing}/>
+          {onProposal && <button disabled={!connected} onClick={()=>{const route=reply.routing;if(route.kind==='tool_request')onProposal({id:crypto.randomUUID(),text:reply.original_text,route});}}>İzinli Windows görevine hazırla</button>}
+        </div>}
       </div>}
     </div>
   );

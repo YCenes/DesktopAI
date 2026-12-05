@@ -1,0 +1,40 @@
+{
+  "id": "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01",
+  "engine": "sherpa-onnx",
+  "version": "2.0.2",
+  "license": "Apache-2.0",
+  "license_evidence": "https://github.com/k2-fsa/sherpa-onnx/issues/3802#issuecomment-6415898531",
+  "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+  "archive_size": 17626723,
+  "archive_sha256": "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a",
+  "files": {
+    "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx": {
+      "size": 4807159,
+      "sha256": "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678"
+    },
+    "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx": {
+      "size": 277985,
+      "sha256": "e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a"
+    },
+    "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx": {
+      "size": 163380,
+      "sha256": "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c"
+    },
+    "tokens.txt": {
+      "size": 5006,
+      "sha256": "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53"
+    },
+    "bpe.model": {
+      "size": 244837,
+      "sha256": "c8a2a0129c4ab8e463164c142f82d25649661b122c8cd0b7aab5c9e80b90ad24"
+    },
+    "README.md": {
+      "size": 726,
+      "sha256": "74e42d37d63acd2366b042151d576fcc0c4917a41de339414a37f1e79f4e80e2"
+    }
+  },
+  "language": "en",
+  "units": "BPE",
+  "default_phrase": "HEY JARVIS",
+  "default_threshold": 0.25
+}

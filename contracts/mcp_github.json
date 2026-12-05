@@ -1,0 +1,10 @@
+{
+  "profile_sha256": "13944439440d01ed575b3e6c7b037d604f604cd6aca570c1fffd04c52b5ae4ba",
+  "endpoint": "https://api.githubcopilot.com/mcp/readonly",
+  "protocol": "2026-07-28",
+  "names": [
+    "get_file_contents",
+    "list_issues",
+    "list_pull_requests"
+  ]
+}

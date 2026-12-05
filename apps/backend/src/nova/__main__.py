@@ -10,30 +10,38 @@ import os
 from pathlib import Path
 
 from nova.infrastructure.config import Settings
+from nova.infrastructure.dev_env import load_dev_llm_config
 
 
-def read_bootstrap(stream) -> str:
+def read_bootstrap(stream, *, management=None) -> str:
     line = stream.readline(4097)
     if len(line) > 4096 or not line.endswith("\n"):
         raise ValueError("Bootstrap mesajı geçersiz.")
     data = json.loads(line)
-    if not isinstance(data, dict) or set(data) != {"protocol", "token"} or type(data["protocol"]) is not int or data["protocol"] != 1:
+    if not isinstance(data, dict) or set(data) not in ({"protocol", "token"}, {"protocol", "token", "permission_token"}) or type(data["protocol"]) is not int or data["protocol"] != 1:
         raise ValueError("Bootstrap sözleşmesi geçersiz.")
     token = data["token"]
     if not isinstance(token, str):
         raise ValueError("Oturum yapılandırması geçersiz.")
     # Port bilinmeden de token formatı doğrulanır.
     Settings(session_token=token, port=1)
+    if 'permission_token' in data:
+        import re
+        if not isinstance(data['permission_token'],str) or not re.fullmatch('[a-f0-9]{64}',data['permission_token']): raise ValueError('İzin yönetimi bootstrap geçersiz.')
+        if management is not None: management.append(data['permission_token'])
     return token
 
 
 def main() -> int:
     logging.disable(logging.CRITICAL)
     try:
-        token = read_bootstrap(sys.stdin)
+        management = []
+        token = read_bootstrap(sys.stdin, management=management)
         # Hatalı bootstrap için ağır framework import'u veya socket açılışı yok.
         import uvicorn
         from nova.api.app import create_app
+        from nova.integrations.kws_native_diagnostic import developer_plan
+        native_diagnostic=developer_plan(os.environ)
 
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
             if sys.platform == "win32":
@@ -47,9 +55,14 @@ def main() -> int:
             tools_config=Path(os.environ.get('NOVA_WINDOWS_TOOLS_CONFIG') or str(data_dir/'windows-tools.local.json'))
             if not tools_config.is_absolute():
                 raise ValueError('Araç yapılandırma yolu mutlak olmalı.')
-            settings = Settings(session_token=token, port=listener.getsockname()[1], task_database=data_dir / "tasks.sqlite3",windows_tools_config=tools_config)
+            llm_config=load_dev_llm_config()
+            settings = Settings(session_token=token, port=listener.getsockname()[1], task_database=data_dir / "tasks.sqlite3",windows_tools_config=tools_config,
+                windows_tools_temporary=bool(os.environ.get('NOVA_WINDOWS_TOOLS_CONFIG')),permission_management_token=management[0] if management else None,
+                chat_mode=llm_config.mode,budget_database=data_dir/'budget.sqlite3',gateway_api_key=llm_config.api_key,
+                voice_stt_model=os.environ.get('NOVA_STT_MODEL',Settings.voice_stt_model),
+                voice_stt_profile=os.environ.get('NOVA_STT_PROFILE',Settings.voice_stt_profile))
             config = uvicorn.Config(
-                create_app(settings), host=settings.host, port=settings.port,
+                create_app(settings,native_diagnostic=native_diagnostic), host=settings.host, port=settings.port,
                 access_log=False, log_config=None, server_header=False,
                 timeout_graceful_shutdown=2,
             )

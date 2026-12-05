@@ -21,6 +21,8 @@ class NativeDouble:
         self.locked=True
         try:yield None
         finally:self.locked=False
+    def launch_application(self,image):
+        return self.launch_notepad(image)
     def launch_notepad(self,image,document=None):
         assert self.locked
         self.calls.append((image,document));return 123

@@ -42,7 +42,7 @@ def test_api_default_denial_persisted_and_fake_channel_rejects_real(client):
     a=asdict(make_action())
     v=client.post('/api/v1/windows/tasks',json=a)
     assert v.status_code==200 and v.json()['status']=='failed' and v.json()['simulated'] is False
-    assert client.get('/api/v1/windows/tasks').json()['tasks'][0]['error_code']=='PERMISSION_DENIED'
+    assert client.get('/api/v1/windows/tasks').json()['tasks'][0]['error_code']=='APP_DISABLED'
     assert client.get('/api/v1/tasks').json()['tasks']==[]
     assert client.post('/api/v1/tasks',json=a).status_code==422
     path='/api/v1/tasks/'+a['task_id']

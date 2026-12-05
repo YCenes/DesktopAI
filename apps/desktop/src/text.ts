@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { decodeRouting, type RoutingDecision } from "./routing";
 
 export const MAX_TEXT_LENGTH = 1024;
 export const intentLabels = {
@@ -7,13 +8,14 @@ export const intentLabels = {
 } as const;
 export type Intent = keyof typeof intentLabels;
 export interface TextReply {
+  routing: RoutingDecision;
   api_version: "1";
   original_text: string;
   normalized_text: string;
   intent: Intent;
   reply: string;
   external_calls: 0;
-  action: { operation: "open_application" | "search_files" | "web_search"; target: string; executable: false } | null;
+  action: { operation: "open_application" | "search_files" | "web_search" | "system_tool"; target: string; executable: false } | null;
   arithmetic: { expression: string; value: string; rounded: boolean } | null;
 }
 
@@ -35,14 +37,14 @@ function contractError(): TextProcessingError {
 }
 
 function decodeReply(value: unknown, original: string): TextReply {
-  if (!record(value) || !keys(value, ["api_version", "original_text", "normalized_text", "intent", "reply", "external_calls", "action", "arithmetic"]) ||
+  if (!record(value) || !keys(value, ["api_version", "original_text", "normalized_text", "intent", "reply", "external_calls", "action", "arithmetic", "routing"]) ||
       value.api_version !== "1" || value.original_text !== original || !bounded(value.normalized_text, MAX_TEXT_LENGTH) ||
       !bounded(value.reply, 512) || value.external_calls !== 0 || typeof value.intent !== "string" || !Object.hasOwn(intentLabels, value.intent)) throw contractError();
   if ((value.intent === "action_request") !== (value.action !== null) || (value.intent === "arithmetic") !== (value.arithmetic !== null)) throw contractError();
   if (value.action !== null) {
     const action = value.action;
     if (!record(action) || !keys(action, ["operation", "target", "executable"]) || action.executable !== false ||
-        !bounded(action.target, MAX_TEXT_LENGTH) || !["open_application", "search_files", "web_search"].includes(String(action.operation))) throw contractError();
+        !bounded(action.target, MAX_TEXT_LENGTH) || !["open_application", "search_files", "web_search", "system_tool"].includes(String(action.operation))) throw contractError();
   }
   if (value.arithmetic !== null) {
     const result = value.arithmetic;
@@ -50,6 +52,9 @@ function decodeReply(value: unknown, original: string): TextReply {
         typeof result.value !== "string" || !/^-?[0-9]+(?:\.[0-9]{1,6})?$/.test(result.value) ||
         !Number.isFinite(Number(result.value)) || Math.abs(Number(result.value)) > 1e12 || typeof result.rounded !== "boolean") throw contractError();
   }
+  const routing = decodeRouting(value.routing);
+  if (routing.source !== "rule" || (routing.kind === "tool_request") !== (value.action !== null) ||
+      (routing.kind === 'local_answer' && routing.intent !== value.intent)) throw contractError();
   return value as unknown as TextReply;
 }
 

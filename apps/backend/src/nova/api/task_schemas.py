@@ -1,5 +1,8 @@
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field,model_validator
+from nova.api.github_schemas import GithubFileAction,GithubIssuesAction,GithubPullsAction,GithubDetailsView
+from nova.api.mcp_schemas import McpSearchAction,McpTopicAction,McpDetailsView
+from nova.api.system_schemas import SystemAction,SystemDetailsView
 
 
 Identifier = Annotated[str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]
@@ -36,7 +39,7 @@ class SearchAction(StrictModel):
 
 
 class RegisteredAppPayload(StrictModel):
-    app_id: Literal['windows.notepad']
+    app_id: Literal['windows.notepad','windows.explorer','windows.edge','windows.vscode']
 
 
 class WindowsAppAction(StrictModel):
@@ -86,9 +89,9 @@ class WebAction(StrictModel):
     scope: Literal['windows.web']
 
 
-ActionPayload = Annotated[OpenAction | SearchAction | WindowsAppAction | ScopedSearchAction | FileOpenAction | WebAction, Field(discriminator="tool_id")]
+ActionPayload = Annotated[OpenAction | SearchAction | WindowsAppAction | ScopedSearchAction | FileOpenAction | WebAction | SystemAction | McpSearchAction | McpTopicAction | GithubFileAction | GithubIssuesAction | GithubPullsAction, Field(discriminator="tool_id")]
 FakeActionPayload = Annotated[OpenAction | SearchAction,Field(discriminator='tool_id')]
-WindowsActionPayload = Annotated[WindowsAppAction | ScopedSearchAction | FileOpenAction | WebAction,Field(discriminator='tool_id')]
+WindowsActionPayload = Annotated[WindowsAppAction | ScopedSearchAction | FileOpenAction | WebAction | SystemAction,Field(discriminator='tool_id')]
 
 
 class WindowsCommandPayload(StrictModel):
@@ -127,7 +130,7 @@ class ResultView(StrictModel):
     status: Literal["succeeded", "failed"]
     message: str
     simulated: bool
-    details: DetailsView | None = None
+    details: DetailsView | SystemDetailsView | McpDetailsView | GithubDetailsView | None = None
 
 
 class EventView(StrictModel):
@@ -138,6 +141,24 @@ class EventView(StrictModel):
 
 
 class TaskView(StrictModel):
+    @model_validator(mode='after')
+    def system_result_matches_tool(self):
+        from nova.domain.system_tools import SYSTEM_TOOLS
+        expected={'windows.get_cpu_info':'cpu','windows.get_memory_info':'memory','windows.get_power_status':'power','windows.get_disk_usage':'disk','windows.get_system_info':'system','windows.get_output_volume':'audio','windows.set_output_volume':'audio_mutation','windows.set_output_mute':'audio_mutation','windows.list_visible_apps':'apps'}
+        if self.result:
+            detail=self.result.details
+            if isinstance(detail,(McpDetailsView,GithubDetailsView)):
+                if detail.tool_id!=self.action.tool_id or detail.contract_sha256!=self.action.arguments.contract_sha256:raise ValueError('MCP result/tool mismatch')
+                if isinstance(detail,GithubDetailsView):
+                    p=self.action.arguments.parameters
+                    if detail.repository!=(p['owner']+'/'+p['repo']).lower():raise ValueError('GitHub repository mismatch')
+                    if detail.data['kind']=='file' and (detail.data['path']!=p['path'] or detail.data['reference']!=(p.get('ref') or p.get('sha'))):raise ValueError('GitHub file mismatch')
+                    if detail.data['kind']!='file' and detail.data['per_page']!=p['perPage']:raise ValueError('GitHub page mismatch')
+            elif self.action.tool_id.startswith('mcp.') and self.status=='succeeded':raise ValueError('Missing MCP result')
+            if isinstance(detail,SystemDetailsView):
+                if expected.get(self.action.tool_id)!=detail.data.kind:raise ValueError('System result/tool mismatch')
+            elif self.action.tool_id in SYSTEM_TOOLS and self.status=='succeeded':raise ValueError('Missing system result')
+        return self
     api_version: Literal["1"]
     simulated: bool
     external_calls: Literal[0]

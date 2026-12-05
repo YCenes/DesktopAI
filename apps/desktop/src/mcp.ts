@@ -1,0 +1,19 @@
+import {ipc,decodeTask} from './tasks';
+import {TextProcessingError} from './text';
+import {obj,exact,id,hash,revision,names,schema,same,isMcp,argumentsValid,type McpName,type McpArguments} from './mcpContracts';
+export interface McpTool {tool_id:string;name:McpName;description:string;input_schema:unknown;output_schema:unknown;contract_sha256:string;discovered:boolean;admission_id:string|null;revision:number;enabled:boolean;admitted:boolean}
+export interface McpState {server_id:'can_help';protocol:'2026-07-28';sdk_version:'2.3.0';config_sha256:string|null;server_admission_id:string|null;server_admitted:boolean;connected:boolean;connection_epoch:string|null;discovered:boolean;tool_call_count:number;permission_enabled:boolean;revision:number;tools:McpTool[];failure_code:string|null}
+export interface McpPreview {ticket:string;tool_id:import('./mcpContracts').McpToolId;arguments:McpArguments;ttl_seconds:120}
+const fail=()=>{throw new TextProcessingError('IPC_CONTRACT_ERROR','MCP yanıtı doğrulanamadı.');};
+export function decodeMcp(v:unknown):McpState {
+ if(!obj(v)||!exact(v,['server_id','protocol','sdk_version','config_sha256','server_admission_id','server_admitted','connected','connection_epoch','discovered','tool_call_count','permission_enabled','revision','tools','failure_code'])||v.server_id!=='can_help'||v.protocol!=='2026-07-28'||v.sdk_version!=='2.3.0'||!(v.config_sha256===null||hash(v.config_sha256))||!(v.server_admission_id===null||id(v.server_admission_id))||!(v.connection_epoch===null||id(v.connection_epoch))||!['server_admitted','connected','discovered','permission_enabled'].every(k=>typeof v[k]==='boolean')||v.connected!==(v.connection_epoch!==null)||v.discovered&&!v.connected||v.permission_enabled&&!v.connected||!revision(v.revision)||!revision(v.tool_call_count)||!(v.failure_code===null||typeof v.failure_code==='string'&&/^[A-Z_]{1,64}$/.test(v.failure_code))||!Array.isArray(v.tools)||v.tools.length!==2)return fail();
+ const seen=new Set();
+ for(const t of v.tools){if(!obj(t)||!exact(t,['tool_id','name','description','input_schema','output_schema','contract_sha256','discovered','admission_id','revision','enabled','admitted'])||!names.includes(t.name as McpName)||seen.has(t.name)||!revision(t.revision)||!['discovered','enabled','admitted'].every(k=>typeof t[k]==='boolean')||!(t.admission_id===null||id(t.admission_id))||t.admitted&&t.admission_id===null||t.enabled&&t.admission_id===null||t.discovered&&!v.discovered)return fail();const n=t.name as McpName,p=schema(n);if(t.tool_id!=='mcp.can_help.'+n||t.description!==p.description||t.contract_sha256!==p.contract_sha256||!same(t.input_schema,p.inputSchema)||!same(t.output_schema,p.outputSchema))return fail();seen.add(n);}
+ return v as unknown as McpState;
+}
+export function decodeMcpPreview(v:unknown):McpPreview {if(!obj(v)||!exact(v,['ticket','tool_id','arguments','ttl_seconds'])||!id(v.ticket)||!isMcp(v.tool_id)||!argumentsValid(v.tool_id,v.arguments)||v.ttl_seconds!==120)return fail();return v as unknown as McpPreview;}
+async function request(operation:string,mcpBody:Record<string,unknown>={}) {return ipc('plan_request',{operation:'mcp_'+operation,goal:null,drive:null,planId:null,revision:null,skillId:null,skillVersion:null,skillHash:null,skillInputs:null,mcpBody});}
+export async function mcpState(){return decodeMcp(await request('state'));}
+export async function mcpChange(operation:string,body:Record<string,unknown>={}){return decodeMcp(await request(operation,body));}
+export async function mcpPreview(name:McpName,parameters:unknown){return decodeMcpPreview(await request('preview',{name,parameters}));}
+export async function mcpSubmit(ticket:string,request_id:string){const t=decodeTask(await request('submit',{ticket,request_id}));if(t.action.task_id!==request_id||!isMcp(t.action.tool_id))return fail();return t;}

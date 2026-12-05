@@ -1,5 +1,23 @@
 use crate::text::TextError;
 use serde::{Deserialize, Serialize};
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmptyArguments {}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiskArguments {
+    pub drive: String,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VolumeArguments {
+    pub percent: u8,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MuteArguments {
+    pub muted: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +46,90 @@ pub struct WebArguments {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "tool_id", deny_unknown_fields)]
 pub enum ActionRequest {
+    #[serde(rename="mcp.github.get_file_contents")]
+    GithubFile {task_id:String,action_id:String,arguments:crate::github_mcp::Arguments,scope:String},
+    #[serde(rename="mcp.github.list_issues")]
+    GithubIssues {task_id:String,action_id:String,arguments:crate::github_mcp::Arguments,scope:String},
+    #[serde(rename="mcp.github.list_pull_requests")]
+    GithubPulls {task_id:String,action_id:String,arguments:crate::github_mcp::Arguments,scope:String},
+    #[serde(rename = "mcp.can_help.search_topics")]
+    McpSearch {
+        task_id: String,
+        action_id: String,
+        arguments: crate::mcp::Arguments,
+        scope: String,
+    },
+    #[serde(rename = "mcp.can_help.get_topic")]
+    McpTopic {
+        task_id: String,
+        action_id: String,
+        arguments: crate::mcp::Arguments,
+        scope: String,
+    },
+
+    #[serde(rename = "windows.get_cpu_info")]
+    CpuInfo {
+        task_id: String,
+        action_id: String,
+        arguments: EmptyArguments,
+        scope: String,
+    },
+    #[serde(rename = "windows.get_memory_info")]
+    MemoryInfo {
+        task_id: String,
+        action_id: String,
+        arguments: EmptyArguments,
+        scope: String,
+    },
+    #[serde(rename = "windows.get_power_status")]
+    PowerStatus {
+        task_id: String,
+        action_id: String,
+        arguments: EmptyArguments,
+        scope: String,
+    },
+    #[serde(rename = "windows.get_disk_usage")]
+    DiskUsage {
+        task_id: String,
+        action_id: String,
+        arguments: DiskArguments,
+        scope: String,
+    },
+    #[serde(rename = "windows.get_system_info")]
+    SystemInfo {
+        task_id: String,
+        action_id: String,
+        arguments: EmptyArguments,
+        scope: String,
+    },
+    #[serde(rename = "windows.get_output_volume")]
+    OutputVolume {
+        task_id: String,
+        action_id: String,
+        arguments: EmptyArguments,
+        scope: String,
+    },
+    #[serde(rename = "windows.set_output_volume")]
+    SetVolume {
+        task_id: String,
+        action_id: String,
+        arguments: VolumeArguments,
+        scope: String,
+    },
+    #[serde(rename = "windows.set_output_mute")]
+    SetMute {
+        task_id: String,
+        action_id: String,
+        arguments: MuteArguments,
+        scope: String,
+    },
+    #[serde(rename = "windows.list_visible_apps")]
+    VisibleApps {
+        task_id: String,
+        action_id: String,
+        arguments: EmptyArguments,
+        scope: String,
+    },
     #[serde(rename = "windows.open_app")]
     WindowsOpen {
         task_id: String,
@@ -91,21 +193,133 @@ pub fn identifier(value: &str) -> Result<(), TextError> {
 }
 
 impl ActionRequest {
+    pub fn system_tool(&self) -> Option<&'static str> {
+        match self {
+            Self::CpuInfo { .. } => Some("windows.get_cpu_info"),
+            Self::MemoryInfo { .. } => Some("windows.get_memory_info"),
+            Self::PowerStatus { .. } => Some("windows.get_power_status"),
+            Self::DiskUsage { .. } => Some("windows.get_disk_usage"),
+            Self::SystemInfo { .. } => Some("windows.get_system_info"),
+            Self::OutputVolume { .. } => Some("windows.get_output_volume"),
+            Self::SetVolume { .. } => Some("windows.set_output_volume"),
+            Self::SetMute { .. } => Some("windows.set_output_mute"),
+            Self::VisibleApps { .. } => Some("windows.list_visible_apps"),
+            _ => None,
+        }
+    }
     pub fn simulated(&self) -> bool {
         matches!(self, Self::Open { .. } | Self::Search { .. })
     }
     pub fn task_id(&self) -> &str {
         match self {
+            Self::GithubFile{task_id,..}|Self::GithubIssues{task_id,..}|Self::GithubPulls{task_id,..}=>task_id,
+            Self::McpSearch { task_id, .. } | Self::McpTopic { task_id, .. } => task_id,
             Self::Open { task_id, .. }
             | Self::Search { task_id, .. }
             | Self::WindowsOpen { task_id, .. }
             | Self::WindowsSearch { task_id, .. }
             | Self::WindowsFile { task_id, .. }
             | Self::WindowsWeb { task_id, .. } => task_id,
+            Self::CpuInfo { task_id, .. } => task_id,
+            Self::MemoryInfo { task_id, .. } => task_id,
+            Self::PowerStatus { task_id, .. } => task_id,
+            Self::DiskUsage { task_id, .. } => task_id,
+            Self::SystemInfo { task_id, .. } => task_id,
+            Self::OutputVolume { task_id, .. } => task_id,
+            Self::SetVolume { task_id, .. } => task_id,
+            Self::SetMute { task_id, .. } => task_id,
+            Self::VisibleApps { task_id, .. } => task_id,
         }
     }
     pub fn validate(&self) -> Result<(), TextError> {
         let (task, action, valid) = match self {
+            Self::GithubFile{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="mcp.github.read"&&arguments.valid("get_file_contents")),
+            Self::GithubIssues{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="mcp.github.read"&&arguments.valid("list_issues")),
+            Self::GithubPulls{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="mcp.github.read"&&arguments.valid("list_pull_requests")),
+            Self::McpSearch {
+                task_id,
+                action_id,
+                arguments,
+                scope,
+            } => (
+                task_id,
+                action_id,
+                scope == "mcp.can_help.read" && arguments.valid("search_topics"),
+            ),
+            Self::McpTopic {
+                task_id,
+                action_id,
+                arguments,
+                scope,
+            } => (
+                task_id,
+                action_id,
+                scope == "mcp.can_help.read" && arguments.valid("get_topic"),
+            ),
+            Self::CpuInfo {
+                task_id,
+                action_id,
+                arguments: _,
+                scope,
+            } => (task_id, action_id, scope == "windows.system.read"),
+            Self::MemoryInfo {
+                task_id,
+                action_id,
+                arguments: _,
+                scope,
+            } => (task_id, action_id, scope == "windows.system.read"),
+            Self::PowerStatus {
+                task_id,
+                action_id,
+                arguments: _,
+                scope,
+            } => (task_id, action_id, scope == "windows.system.read"),
+            Self::DiskUsage {
+                task_id,
+                action_id,
+                arguments,
+                scope,
+            } => (
+                task_id,
+                action_id,
+                scope == "windows.system.read"
+                    && arguments.drive.len() == 1
+                    && arguments.drive.bytes().all(|b| b.is_ascii_uppercase()),
+            ),
+            Self::SystemInfo {
+                task_id,
+                action_id,
+                arguments: _,
+                scope,
+            } => (task_id, action_id, scope == "windows.system.read"),
+            Self::OutputVolume {
+                task_id,
+                action_id,
+                arguments: _,
+                scope,
+            } => (task_id, action_id, scope == "windows.audio.read"),
+            Self::SetVolume {
+                task_id,
+                action_id,
+                arguments,
+                scope,
+            } => (
+                task_id,
+                action_id,
+                scope == "windows.audio.control" && arguments.percent <= 100,
+            ),
+            Self::SetMute {
+                task_id,
+                action_id,
+                arguments: _,
+                scope,
+            } => (task_id, action_id, scope == "windows.audio.control"),
+            Self::VisibleApps {
+                task_id,
+                action_id,
+                arguments: _,
+                scope,
+            } => (task_id, action_id, scope == "windows.desktop.read"),
             Self::WindowsOpen {
                 task_id,
                 action_id,
@@ -114,7 +328,10 @@ impl ActionRequest {
             } => (
                 task_id,
                 action_id,
-                arguments.app_id == "windows.notepad" && scope == "windows.apps",
+                matches!(
+                    arguments.app_id.as_str(),
+                    "windows.notepad" | "windows.explorer" | "windows.edge" | "windows.vscode"
+                ) && scope == "windows.apps",
             ),
             Self::WindowsSearch {
                 task_id,
@@ -262,11 +479,37 @@ pub enum Completion {
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ToolDetails {
+pub struct ProcessDetails {
     pub completion: Completion,
     pub process_id: Option<u32>,
     pub files: Vec<FileMatch>,
     pub truncated: bool,
+}
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ToolDetails {
+    Process(ProcessDetails),
+    Mcp(crate::mcp::Details),
+    Github(crate::github_mcp::Details),
+    System(crate::system_tools::SystemDetails),
+}
+impl ToolDetails {
+    fn valid(&self) -> bool {
+        match self {
+            Self::System(d) => d.valid(),
+            Self::Mcp(d) => d.valid(),
+            Self::Github(d)=>d.valid(),
+            Self::Process(d) => {
+                d.files.len() <= 20
+                    && d.files.iter().all(|f| {
+                        root_id(&f.root_id)
+                            && safe_file(&f.relative_path)
+                            && hex_id(&f.identity)
+                            && f.size <= 10 * 1024 * 1024
+                    })
+            }
+        }
+    }
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -292,6 +535,42 @@ pub struct TaskView {
 impl TaskView {
     pub fn validate(&self) -> Result<(), TextError> {
         self.action.validate()?;
+        let github=match &self.action{
+            ActionRequest::GithubFile{arguments,..}=>Some(("mcp.github.get_file_contents",arguments)),ActionRequest::GithubIssues{arguments,..}=>Some(("mcp.github.list_issues",arguments)),ActionRequest::GithubPulls{arguments,..}=>Some(("mcp.github.list_pull_requests",arguments)),_=>None};
+        if let Some(result)=&self.result{match (&result.details,github){(Some(ToolDetails::Github(d)),Some((tool,args))) if d.tool_id==tool&&d.contract_sha256==args.contract_sha256&&d.repository==format!("{}/{}",args.parameters["owner"].as_str().unwrap_or(""),args.parameters["repo"].as_str().unwrap_or("")).to_lowercase()&&if tool=="mcp.github.get_file_contents"{d.data["path"]==args.parameters["path"]&&d.data["reference"]==args.parameters.get("ref").or_else(||args.parameters.get("sha")).cloned().unwrap_or(serde_json::Value::Null)}else{d.data["per_page"]==args.parameters["perPage"]}=>(),(Some(ToolDetails::Github(_)),_)=>return Err(TextError::contract()),(_,Some(_)) if self.status==TaskStatus::Succeeded=>return Err(TextError::contract()),_=>()}}
+        let mcp = match &self.action {
+            ActionRequest::McpSearch { arguments, .. } => {
+                Some(("mcp.can_help.search_topics", arguments))
+            }
+            ActionRequest::McpTopic { arguments, .. } => {
+                Some(("mcp.can_help.get_topic", arguments))
+            }
+            _ => None,
+        };
+        if let Some(result) = &self.result {
+            match (&result.details, mcp) {
+                (Some(ToolDetails::Mcp(d)), Some((tool, args)))
+                    if d.tool_id == tool && d.contract_sha256 == args.contract_sha256 =>
+                {
+                    ()
+                }
+                (Some(ToolDetails::Mcp(_)), _) => return Err(TextError::contract()),
+                (_, Some(_)) if self.status == TaskStatus::Succeeded => {
+                    return Err(TextError::contract())
+                }
+                _ => (),
+            }
+            match (&result.details, self.action.system_tool()) {
+                (Some(ToolDetails::System(d)), Some(tool)) if d.matches_tool(tool) => (),
+                (Some(ToolDetails::System(_)), _) | (Some(ToolDetails::Process(_)), Some(_)) => {
+                    return Err(TextError::contract())
+                }
+                (None, Some(_)) if self.status == TaskStatus::Succeeded => {
+                    return Err(TextError::contract())
+                }
+                _ => (),
+            }
+        }
         let bad = self.api_version != "1"
             || self.simulated != self.action.simulated()
             || self.external_calls != 0
@@ -306,15 +585,7 @@ impl TaskView {
                     || r.message.chars().count() > 512
                     || r.status != self.status
                     || !matches!(r.status, TaskStatus::Succeeded | TaskStatus::Failed)
-                    || r.details.as_ref().is_some_and(|d| {
-                        d.files.len() > 20
-                            || d.files.iter().any(|f| {
-                                !root_id(&f.root_id)
-                                    || !safe_file(&f.relative_path)
-                                    || !hex_id(&f.identity)
-                                    || f.size > 10 * 1024 * 1024
-                            })
-                    })
+                    || r.details.as_ref().is_some_and(|d| !d.valid())
             })
             || (self.status == TaskStatus::Succeeded && self.result.is_none())
             || self.approval.as_ref().is_some_and(|a| {

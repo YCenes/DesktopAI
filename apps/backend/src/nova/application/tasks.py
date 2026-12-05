@@ -22,8 +22,18 @@ class TaskService:
         self.workflow = TaskWorkflow(self.execution, path.with_name(path.stem + '-checkpoints.sqlite3'))
         self._workflow_lock = threading.Lock()
         self.store.recover(self.session_id)
+        from nova.application.plans import PlanService
+        self.plans=PlanService(self)
+        from nova.application.mcp import McpService
+        self.mcp=McpService(self)
+        self.registry.mcp=self.mcp
 
     def create(self, action: ActionRequest, run=True):
+        with self.plans.gate:
+            if self.plans.active:raise TaskError('WORKFLOW_BUSY','Plan çalışırken bağımsız görev başlatılamaz.')
+            return self._create(action,run)
+
+    def _create(self, action: ActionRequest, run=True):
         self.registry.validate(action)
         with self.store.transaction() as db:
             previous = db.execute("SELECT * FROM tasks WHERE task_id=? OR action_id=?", (action.task_id, action.action_id)).fetchone()
@@ -41,6 +51,7 @@ class TaskService:
         return self.view(action.task_id)
 
     def run(self, task_id, resume=False, **limits):
+        if self.plans.active:raise TaskError('WORKFLOW_BUSY','Plan çalışırken bağımsız görev başlatılamaz.')
         if not self._workflow_lock.acquire(timeout=1):
             self.fail(task_id, "WORKFLOW_BUSY")
             return
@@ -48,6 +59,8 @@ class TaskService:
             if self.view(task_id)["status"] in TERMINAL:
                 return
             try:
+                if self.view(task_id)['action']['tool_id'].startswith('mcp.github.'):
+                    limits={**limits,'timeout':min(limits.get('timeout',12),12)}
                 self.workflow.run(task_id, resume=resume, **limits)
             except TaskError as error:
                 self.fail(task_id, error.code)
@@ -68,6 +81,11 @@ class TaskService:
             self.store.transition(db, task_id, status, "workflow_stopped", "OUTCOME_UNKNOWN" if journal else code)
 
     def respond(self, task_id, approval_id, approve):
+        with self.plans.gate:
+            if self.plans.active:raise TaskError('WORKFLOW_BUSY','Plan çalışırken bağımsız görev onayı yürütülemez.')
+            return self._respond(task_id,approval_id,approve)
+
+    def _respond(self, task_id, approval_id, approve):
         identifier(task_id); identifier(approval_id)
         self.execution.respond(task_id, approval_id, approve)
         if approve:
@@ -77,23 +95,26 @@ class TaskService:
     def view(self, task_id):
         identifier(task_id)
         with self.store.transaction() as db:
-            row = self.store.row(db, task_id)
-            action = self.execution.action(row)
-            approval = db.execute("SELECT * FROM approvals WHERE task_id=? AND state='pending'", (task_id,)).fetchone()
-            public_approval = None
-            if approval:
-                tool = self.registry.validate(action)
-                public_approval = asdict(ApprovalRequest(approval["approval_id"], action, tool.risk,
-                    tool.expected_effect, approval["expires_at"], approval["policy_version"]))
-            events = [dict(e) for e in db.execute("SELECT sequence,kind,status,created_at FROM task_events WHERE task_id=? ORDER BY sequence", (task_id,))]
-            return {"api_version": "1", "simulated": action.tool_id.startswith('fake.'), "external_calls": 0,
-                "action": asdict(action), "status": row["status"],
-                "result": json.loads(row["result"]) if row["result"] else None,
-                "error_code": row["error_code"], "approval": public_approval, "events": events}
+            return self.view_db(db,task_id)
+
+    def view_db(self,db,task_id):
+        row = self.store.row(db, task_id)
+        action = self.execution.action(row)
+        approval = db.execute("SELECT * FROM approvals WHERE task_id=? AND state='pending'", (task_id,)).fetchone()
+        public_approval = None
+        if approval:
+            tool = self.registry.validate(action)
+            public_approval = asdict(ApprovalRequest(approval["approval_id"], action, tool.risk,
+                tool.expected_effect, approval["expires_at"], approval["policy_version"]))
+        events = [dict(e) for e in db.execute("SELECT sequence,kind,status,created_at FROM task_events WHERE task_id=? ORDER BY sequence", (task_id,))]
+        return {"api_version": "1", "simulated": action.tool_id.startswith('fake.'), "external_calls": 0,
+            "action": asdict(action), "status": row["status"],
+            "result": json.loads(row["result"]) if row["result"] else None,
+            "error_code": row["error_code"], "approval": public_approval, "events": events}
 
     def list_tasks(self, simulated: bool | None = None):
         with self.store.transaction() as db:
-            condition='' if simulated is None else (" WHERE json_extract(spec,'$.tool_id') LIKE 'fake.%'" if simulated else " WHERE json_extract(spec,'$.tool_id') LIKE 'windows.%'")
+            condition='' if simulated is None else (" WHERE json_extract(spec,'$.tool_id') LIKE 'fake.%'" if simulated else " WHERE json_extract(spec,'$.tool_id') NOT LIKE 'fake.%'")
             ids = [r[0] for r in db.execute("SELECT task_id FROM tasks"+condition+" ORDER BY rowid DESC LIMIT 20")]
         return [self.view(task_id) for task_id in ids]
 
@@ -102,11 +123,22 @@ class TaskService:
         self.execution.cancel(task_id)
         return self.view(task_id)
 
+    def invalidate_windows_approvals(self):
+        # Policy generation already changed. No policy/launch gate held here.
+        with self.store.transaction() as db:
+            rows=db.execute("SELECT t.* FROM tasks t JOIN approvals a ON a.task_id=t.task_id WHERE a.state IN ('pending','granted') AND json_extract(t.spec,'$.tool_id') LIKE 'windows.%'").fetchall()
+            for row in rows:
+                db.execute("UPDATE approvals SET state='invalidated' WHERE task_id=?",(row['task_id'],))
+                if row['status']=='awaiting_approval':
+                    self.store.transition(db,row['task_id'],'failed','permission_policy_changed','APPROVAL_POLICY_CHANGED')
+
     def reconcile(self, task_id):
         identifier(task_id)
         self.execution.reconcile(task_id)
         return self.view(task_id)
 
     def close(self):
+        self.mcp.close()
+        self.plans.close()
         self.workflow.close()
         self.store.close()

@@ -1,9 +1,12 @@
-"""Framework bağımsız, yalnızca simülasyona ait değişmez sözleşmeler."""
+"""Framework bağımsız task, approval ve sonuç sözleşmeleri."""
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 import json
 from typing import Literal
 from uuid import UUID
+from nova.domain.mcp import McpArguments,McpDetails
+from nova.domain.github_mcp import GithubArguments,GithubDetails
+from nova.domain.system_tools import EmptyArguments,DiskArguments,VolumeArguments,MuteArguments,SystemDetails
 
 
 class TaskError(Exception):
@@ -53,7 +56,7 @@ class SearchFilesArguments:
 
 @dataclass(frozen=True)
 class RegisteredAppArguments:
-    app_id: Literal["windows.notepad"]
+    app_id: Literal["windows.notepad", "windows.explorer", "windows.edge", "windows.vscode"]
 
 
 @dataclass(frozen=True)
@@ -79,7 +82,7 @@ class ActionRequest:
     task_id: str
     action_id: str
     tool_id: str
-    arguments: OpenAppArguments | SearchFilesArguments | RegisteredAppArguments | ScopedSearchArguments | OpenFileArguments | WebSearchArguments
+    arguments: GithubArguments | McpArguments | OpenAppArguments | SearchFilesArguments | RegisteredAppArguments | ScopedSearchArguments | OpenFileArguments | WebSearchArguments | EmptyArguments | DiskArguments | VolumeArguments | MuteArguments
     scope: str
 
     def canonical(self) -> str:
@@ -103,6 +106,7 @@ class PermissionDecision:
     reason: str
     policy_version: str
     risk: Literal["low", "high"]
+    reason_code: str | None = None
 
 
 @dataclass(frozen=True)
@@ -147,7 +151,7 @@ class ExecutionResult:
     status: str
     message: str
     simulated: bool = True
-    details: ToolResultDetails | None = None
+    details: ToolResultDetails | SystemDetails | McpDetails | GithubDetails | None = None
 
 
 @dataclass(frozen=True)

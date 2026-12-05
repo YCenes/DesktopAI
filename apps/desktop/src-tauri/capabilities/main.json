@@ -5,12 +5,20 @@
     "main"
   ],
   "permissions": [
+    "allow-plan-request",
+    "allow-planner-request",
+    "allow-system-permissions", "allow-configure-system-permissions",
+    "allow-application-permissions", "allow-verify-application-identity",
+    "allow-grant-application-permission", "allow-revoke-application-permission",
+    "allow-wake-status", "allow-wake-configure",
+    "allow-launcher-show", "allow-launcher-snapshot", "allow-launcher-handoff", "allow-launcher-recover",
     "allow-backend-status",
     "allow-backend-restart",
     "allow-process-text",
     "allow-create-simulated-task",
     "allow-list-simulated-tasks",
     "allow-get-simulated-task",
+    "allow-skill-import-request",
     "allow-decide-simulated-approval",
     "allow-cancel-simulated-task",
     "allow-reconcile-simulated-task",
@@ -19,6 +27,7 @@
     "allow-list-windows-tasks",
     "allow-decide-windows-approval",
     "allow-cancel-windows-task",
-    "allow-cloud-settings", "allow-configure-cloud", "allow-start-chat", "allow-poll-chat", "allow-cancel-chat", "allow-clear-chat"
+    "allow-cloud-settings", "allow-configure-cloud", "allow-start-chat", "allow-poll-chat", "allow-cancel-chat", "allow-clear-chat",
+    "allow-voice-status", "allow-voice-command", "allow-voice-volume", "allow-voice-output", "allow-voice-confirm", "allow-voice-input", "allow-voice-memory"
   ]
 }

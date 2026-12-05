@@ -32,3 +32,10 @@ it('dangerous file payload ve bozuk metadata reddedilir',async()=>{
   expect(()=>decodeTask({...t,result:{...t.result,details:{completion:'metadata_search',process_id:null,files:[{root_id:'test',relative_path:'../bad.txt',identity:'a'.repeat(64),size:1}],truncated:false}}})).toThrow();
   await expect(createWindowsTask({...t.action,arguments:{app_id:'cmd.exe'}} as unknown as ActionRequest)).rejects.toHaveProperty('error_code','INVALID_ACTION');
 });
+it('görev listesi 20 üstünü ve bozuk DTO alanlarını reddeder',async()=>{
+  vi.mocked(invoke).mockResolvedValue({tasks:Array.from({length:21},()=>windowsTask())});
+  await expect(listWindowsTasks()).rejects.toHaveProperty('error_code','IPC_CONTRACT_ERROR');
+  vi.mocked(invoke).mockResolvedValue({tasks:[{...windowsTask(),status:'almost_done'}]});
+  await expect(listWindowsTasks()).rejects.toHaveProperty('error_code','IPC_CONTRACT_ERROR');
+  expect(vi.mocked(invoke).mock.calls.map(c=>c[0])).toEqual(['list_windows_tasks','list_windows_tasks']);
+});

@@ -39,7 +39,7 @@ class TaskStore:
     def migrate(self):
         with self.transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
+            if version > 3:
                 raise TaskError("SCHEMA_UNSUPPORTED", "Görev veritabanı sürümü desteklenmiyor.", 503)
             if version == 0:
                 statements = [
@@ -52,6 +52,17 @@ class TaskStore:
                 ]
                 for sql in statements:
                     db.execute(sql)
+            if version < 2:
+                for sql in (
+                    "CREATE TABLE plans (plan_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, spec TEXT NOT NULL, status TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0, cancel_requested INTEGER NOT NULL DEFAULT 0, error_code TEXT)",
+                    "CREATE TABLE plan_steps (plan_id TEXT NOT NULL REFERENCES plans(plan_id), position INTEGER NOT NULL, step_id TEXT NOT NULL, task_id TEXT UNIQUE REFERENCES tasks(task_id), status TEXT NOT NULL DEFAULT 'pending', reason TEXT, PRIMARY KEY(plan_id,step_id), UNIQUE(plan_id,position))",
+                    "CREATE TABLE plan_events (plan_id TEXT NOT NULL REFERENCES plans(plan_id), sequence INTEGER NOT NULL, kind TEXT NOT NULL, created_at REAL NOT NULL, PRIMARY KEY(plan_id,sequence))",
+                    "CREATE TRIGGER immutable_plan BEFORE UPDATE OF plan_id,session_id,spec ON plans BEGIN SELECT RAISE(ABORT,'immutable_plan'); END",
+                    "PRAGMA user_version=2",
+                ):db.execute(sql)
+            if version < 3:
+                db.execute("CREATE TABLE plan_recoveries (root_id TEXT PRIMARY KEY REFERENCES plans(plan_id),session_id TEXT NOT NULL,active_ms REAL NOT NULL DEFAULT 0 CHECK(active_ms>=0),dispatches INTEGER NOT NULL DEFAULT 0 CHECK(dispatches BETWEEN 0 AND 8),state TEXT NOT NULL DEFAULT 'tracking',proposal TEXT,continuation_id TEXT UNIQUE REFERENCES plans(plan_id))")
+                db.execute('PRAGMA user_version=3')
 
     def event(self, db, task_id: str, kind: str):
         status = self.row(db, task_id)["status"]

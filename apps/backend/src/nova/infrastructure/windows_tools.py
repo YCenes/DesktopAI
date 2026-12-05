@@ -12,11 +12,19 @@ from contextlib import ExitStack
 from nova.domain.tasks import ActionRequest, ExecutionResult, TaskError, ToolResultDetails, FileMatch
 from nova.infrastructure.windows_native import WindowsNative
 from nova.domain.web_search import search_url
+from nova.domain.system_tools import SYSTEM_TOOLS,MUTATIONS
+from nova.infrastructure.system_permissions import SystemPermissions
+from nova.infrastructure.windows_system import WindowsSystem
 
 
 class WindowsTools:
     def __init__(self, config_path: Path | None = None, native=None):
         self.native = native
+        self.app_permissions = None
+        self.system_permissions=SystemPermissions()
+        self.system=WindowsSystem()
+        import threading
+        self._execution = threading.local()
         self.config = {"enabled_apps": [], "notepad_sha256": None, 'roots':[], 'file_handler':'windows.notepad', 'enable_web_search':False,'browser_sha256':None}
         if config_path is not None and config_path.exists():
             if config_path.stat().st_size > 16384:
@@ -45,7 +53,29 @@ class WindowsTools:
                 stamp=(info.volume,info.index_high,info.index_low)
             self.roots[root['id']]=(path,stamp)
         self.max_entries=512;self.max_results=20;self.max_depth=5;self.search_seconds=2
-        self.policy_version='windows-policy-1-'+hashlib.sha256(json.dumps(self.config,sort_keys=True).encode()).hexdigest()[:16]
+        self._legacy_policy_version='windows-policy-1-'+hashlib.sha256(json.dumps(self.config,sort_keys=True).encode()).hexdigest()[:16]
+
+    @property
+    def policy_version(self):
+        base=self.app_permissions.version if self.app_permissions else self._legacy_policy_version
+        return self.system_permissions.version(base)
+
+    def approval_spec(self,action):
+        if action.tool_id not in MUTATIONS:return action.canonical()
+        self.system_permissions.authorize(action.tool_id)
+        return json.dumps({'version':1,'action':json.loads(action.canonical()),'endpoint_ref':self.system.endpoint_ref()},sort_keys=True,separators=(',',':'),ensure_ascii=False)
+
+    def approval_binding(self,action,spec):
+        if action.tool_id not in MUTATIONS:
+            if spec!=action.canonical():raise TaskError('APPROVAL_MISMATCH','Onay görevle eşleşmiyor.',403)
+            return None
+        try:
+            value=json.loads(spec)
+            if set(value)!={'version','action','endpoint_ref'} or type(value['version']) is not int or value['version']!=1 or value['action']!=json.loads(action.canonical()) or not re.fullmatch('[a-f0-9]{64}',value['endpoint_ref']):raise ValueError()
+        except Exception:raise TaskError('APPROVAL_MISMATCH','Ses aygıtı onay bağlamı geçersiz.',403) from None
+        self.system_permissions.authorize(action.tool_id)
+        if self.system.endpoint_ref()!=value['endpoint_ref']:raise TaskError('AUDIO_ENDPOINT_CHANGED','Çıkış aygıtı değişti; yeniden açık görev onayı gerekli.',403)
+        return value['endpoint_ref']
 
     def platform(self):
         if self.native is None:
@@ -53,7 +83,36 @@ class WindowsTools:
         return self.native
 
     @contextmanager
-    def verified_app(self, app_id):
+    def verified_app(self, app_id, *, file_handler=False):
+        if self.app_permissions and self.app_permissions.temporary:
+            with self.app_permissions.execution(getattr(self._execution,'version',None),app_id):
+                with self.legacy_verified_app(app_id) as image:yield image
+            return
+        if self.app_permissions and not self.app_permissions.temporary:
+            from nova.infrastructure.application_registry import application_image,NATIVE_APPLICATIONS
+            with self.app_permissions.execution(getattr(self._execution,'version',None),app_id) as policy:
+                if app_id not in NATIVE_APPLICATIONS:raise TaskError('APP_NOT_ALLOWED','Uygulama kayıtlı değil.',403)
+                if NATIVE_APPLICATIONS[app_id].verification_policy=='reviewed_authenticode_leaf':
+                    evidence=policy['evidence']
+                    with self.app_permissions.verifier.locked(app_id,installation_kind=evidence['installation_kind']) as identity:
+                        actual=identity.public()
+                        if identity.sha256!=policy['pin'] or any(actual.get(k)!=evidence.get(k) for k in ('path','identity','installation_kind','trust_policy','policy_version','signer_sha256','user_sid')):
+                            raise TaskError('APP_IDENTITY_CHANGED','Uygulama kimliği değişti; açıkça yeniden doğrulayın.',403)
+                        yield Path(identity.path)
+                    return
+                if file_handler and app_id not in self.config['enabled_apps']:
+                    raise TaskError('APP_DISABLED','Dosya görüntüleyicisinin eski izinleri kapalı; uygulama izni dosya yetkisi vermez.',403)
+                native=self.platform();image=application_image(native,app_id)
+                with native.guarded(image):
+                    with image.open('rb') as source:digest=hashlib.file_digest(source,'sha256').hexdigest()
+                    if digest!=policy['pin'] or file_handler and digest.lower()!=(self.config['notepad_sha256'] or '').lower():
+                        raise TaskError('APP_IDENTITY_CHANGED','Not Defteri kimliği değişti. Uygulama izinlerinden açıkça yeniden doğrulayın; dosya görüntüleyici pini ayrıca korunur.',403)
+                    yield image
+            return
+        with self.legacy_verified_app(app_id) as image:yield image
+
+    @contextmanager
+    def legacy_verified_app(self,app_id):
         if app_id!='windows.notepad' or app_id not in self.config['enabled_apps']:
             raise TaskError("APP_NOT_ALLOWED", "Uygulama açıkça izinli değil.", 403)
         native=self.platform()
@@ -66,20 +125,47 @@ class WindowsTools:
             yield image
 
     def authorize(self, action: ActionRequest):
-        if action.tool_id=='windows.open_app':
+        if action.tool_id in SYSTEM_TOOLS:
+            self.system_permissions.authorize(action.tool_id)
+        elif action.tool_id=='windows.open_app':
             with self.verified_app(action.arguments.app_id):pass
         elif action.tool_id=='windows.search_files':
             with self.root_guard(action.arguments.root_id):pass
         elif action.tool_id=='windows.open_file':
             with self.file_guard(action.arguments):pass
-            with self.verified_app('windows.notepad'):pass
+            with self.verified_app('windows.notepad',file_handler=True):pass
         elif action.tool_id=='windows.web_search':
             search_url(action.arguments.query)
             with self.verified_browser():pass
         else:
             raise TaskError('TOOL_UNKNOWN','Windows aracı kayıtlı değil.',403)
 
-    def execute(self, action: ActionRequest, deadline: float) -> ExecutionResult:
+    def execute(self, action: ActionRequest, deadline: float, *, expected_policy=None, resource_binding=None) -> ExecutionResult:
+        snapshot={}
+        def current():
+            base=self.app_permissions.version if self.app_permissions else self._legacy_policy_version
+            snapshot['app_version']=base
+            return self.system_permissions.version(base)
+        with self.system_permissions.execution(expected_policy,current):
+            # Forward the SAME component snapshot that passed the composite check.
+            # A second read could authorize an old task under a new app regrant.
+            self._execution.version = snapshot['app_version'] if expected_policy is not None else None
+            try:
+                if action.tool_id in SYSTEM_TOOLS:
+                    if expected_policy is None:raise TaskError('APPROVAL_REQUIRED','Sistem görevi yürütme yetkisi eksik.',403)
+                    self.system_permissions.authorize(action.tool_id)
+                    def guard():
+                        self.check_deadline(deadline);self.system_permissions.authorize(action.tool_id)
+                        if expected_policy!=self.policy_version:raise TaskError('APPROVAL_POLICY_CHANGED','Sistem izni değişti.',403)
+                        if action.tool_id in MUTATIONS and self.system.endpoint_ref()!=resource_binding:raise TaskError('AUDIO_ENDPOINT_CHANGED','Çıkış aygıtı değişti; ses işlemi uygulanmadı.',403)
+                    return self.system.measure(action.tool_id,action.arguments,deadline,resource_binding,guard)
+                return self._execute(action,deadline,expected_policy=expected_policy)
+            finally:
+                self._execution.version = None
+
+    def _execute(self, action: ActionRequest, deadline: float, *, expected_policy=None) -> ExecutionResult:
+        if self.app_permissions and action.tool_id in ('windows.open_app','windows.open_file') and expected_policy is None:
+            raise TaskError('APPROVAL_REQUIRED','Güncel görev onayı olmadan uygulama başlatılamaz.',403)
         if action.tool_id=='windows.web_search':
             url=search_url(action.arguments.query)
             with self.verified_browser() as image:
@@ -89,14 +175,17 @@ class WindowsTools:
         if action.tool_id=='windows.search_files':return self.search(action.arguments,deadline)
         if action.tool_id=='windows.open_file':
             with self.file_guard(action.arguments) as (path,info):
-                with self.verified_app('windows.notepad') as image:
+                with self.verified_app('windows.notepad',file_handler=True) as image:
                     self.check_deadline(deadline)
                     pid=self.platform().launch_notepad(image,path)
             return ExecutionResult('succeeded','Dosya doğrulanmış Not Defteri uygulamasına iletildi. Görüntüleyicinin dosyayı okuduğu henüz doğrulanmadı.',False,ToolResultDetails('handoff_requested',pid))
         with self.verified_app(action.arguments.app_id) as image:
             self.check_deadline(deadline)
-            pid=self.platform().launch_notepad(image)
-        return ExecutionResult('succeeded',f'Not Defteri başlatma isteği kabul edildi (PID {pid}). Pencerenin hazır olduğu doğrulanmadı.',False,ToolResultDetails('process_started',pid))
+            pid=self.platform().launch_application(image)
+        from nova.domain.application_aliases import APPLICATIONS
+        name=APPLICATIONS[action.arguments.app_id].canonical_name
+        completion='process_started' if action.arguments.app_id=='windows.notepad' else 'handoff_requested'
+        return ExecutionResult('succeeded',f'{name} başlatma isteği iletildi (PID {pid}). Yeni pencerenin hazır olduğu doğrulanmadı.',False,ToolResultDetails(completion,pid))
 
     @contextmanager
     def verified_browser(self):

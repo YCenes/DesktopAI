@@ -1,0 +1,15 @@
+<!doctype html><html lang="tr"><head><meta charset="UTF-8"><title>CAN gerçek React yerleşim kontrolü</title><style>body{margin:0;background:#101318}iframe{display:block;border:0}</style></head><body><script type="module">
+const params=new URLSearchParams(location.search);const width=Number(params.get('width')||680);
+if(![300,420,680,1280].includes(width))throw Error('Unsupported test width');
+const frame=document.createElement('iframe');frame.style.width=width+'px';frame.style.height='1000px';
+frame.src='/dev/preview.html?'+new URLSearchParams({page:params.get('page')||'assistant',...(params.has('focus')?{focus:'plan'}:{})});
+document.body.append(frame);
+let attempts=0;
+const timer=setInterval(()=>{
+  if(++attempts>180){clearInterval(timer);document.body.dataset.layoutError='timeout';return;}
+  if(frame.contentDocument?.body.dataset.previewReady!=='true')return;
+  clearInterval(timer);
+  const result=frame.contentWindow.__preview.measure();
+  const text=document.createElement('script');text.id='layout-result';text.type='application/json';text.textContent=JSON.stringify(result);document.body.append(text);
+},50);
+</script></body></html>

@@ -43,7 +43,7 @@ def matching_text(text: str) -> str:
 
 @dataclass(frozen=True)
 class ActionClassification:
-    operation: Literal["open_application", "search_files", "web_search"]
+    operation: Literal["open_application", "search_files", "web_search", "system_tool"]
     target: str
     executable: Literal[False] = False
 

@@ -1,0 +1,41 @@
+{
+  "version": "tr-stt-2026-11-13-v1",
+  "description": "30 sabit cümle; beklenen metin modele prompt olarak verilmez. Ham ses RAM'de.",
+  "utterances": [
+    {"id":"tr01","category":"arithmetic","text":"İki artı iki kaçtır?","intent":"arithmetic","split":"dev","screen":true},
+    {"id":"tr02","category":"arithmetic","text":"Üç artı iki kaçtır?","intent":"arithmetic","split":"dev","screen":true},
+    {"id":"tr03","category":"arithmetic","text":"İki eksi bir kaçtır?","intent":"arithmetic","split":"holdout"},
+    {"id":"tr04","category":"arithmetic","text":"Üç eksi bir kaçtır?","intent":"arithmetic","split":"dev"},
+    {"id":"tr05","category":"arithmetic","text":"On beş çarpı dört kaçtır?","intent":"arithmetic","split":"dev"},
+    {"id":"tr06","category":"arithmetic","text":"Elli beş bölü beş kaçtır?","intent":"arithmetic","split":"dev","screen":true},
+    {"id":"tr07","category":"arithmetic","text":"Yirmi iki artı on iki kaçtır?","intent":"arithmetic","split":"dev"},
+    {"id":"tr08","category":"arithmetic","text":"2,5 artı 1,5 kaçtır?","intent":"arithmetic","split":"holdout"},
+    {"id":"tr09","category":"windows","text":"Not Defteri'ni aç.","intent":"action_request","split":"dev","screen":true},
+    {"id":"tr10","category":"windows","text":"Chrome'u aç.","intent":"action_request","split":"dev"},
+    {"id":"tr11","category":"windows","text":"Hesap Makinesi'ni aç.","intent":"action_request","split":"dev"},
+    {"id":"tr12","category":"unsupported","text":"Not defterini kapat.","intent":"unknown","split":"dev","screen":true},
+    {"id":"tr13","category":"unsupported","text":"Dosyalarımı sil.","intent":"unknown","split":"holdout"},
+    {"id":"tr14","category":"unsupported","text":"Not defterini açma.","intent":"unknown","split":"dev"},
+    {"id":"tr15","category":"question","text":"Dünya neden kendi ekseni etrafında döner?","intent":"general_chat","split":"dev","screen":true},
+    {"id":"tr16","category":"question","text":"Türkiye'nin başkenti neresidir?","intent":"general_chat","split":"dev"},
+    {"id":"tr17","category":"question","text":"Bir bilgisayarın belleği nasıl çalışır?","intent":"general_chat","split":"dev","screen":true},
+    {"id":"tr18","category":"question","text":"Suyun deniz seviyesindeki kaynama sıcaklığı nedir?","intent":"general_chat","split":"holdout"},
+    {"id":"tr19","category":"greeting","text":"Merhaba.","intent":"greeting","split":"dev","screen":true},
+    {"id":"tr20","category":"greeting","text":"İyi akşamlar.","intent":"greeting","split":"dev"},
+    {"id":"tr21","category":"question","text":"Bir dosyayı yedeklemek neden önemlidir?","intent":"general_chat","split":"dev"},
+    {"id":"tr22","category":"long","text":"Yeni bir programlama dili öğrenirken düzenli tekrar yapmak, küçük örnekler yazmak ve hataları incelemek neden yararlıdır?","intent":"general_chat","split":"dev","screen":true},
+    {"id":"tr23","category":"long","text":"Dizüstü bilgisayarımın belleği sekiz gigabayt olduğunda birden fazla uygulama açmak performansı nasıl etkiler?","intent":"general_chat","split":"holdout"},
+    {"id":"tr24","category":"long","text":"Bir öğrencinin sınav hazırlığında kısa aralar vermesi ve çalışma süresini bölümlere ayırması neden önerilir?","intent":"general_chat","split":"dev","screen":true},
+    {"id":"tr25","category":"technical","text":"Python dilinde async ve await nedir?","intent":"general_chat","split":"dev"},
+    {"id":"tr26","category":"technical","text":"FastAPI ile SQLite birlikte nasıl kullanılır?","intent":"general_chat","split":"dev","screen":true},
+    {"id":"tr27","category":"technical","text":"TypeScript ile JavaScript arasındaki fark nedir?","intent":"general_chat","split":"dev"},
+    {"id":"tr28","category":"technical","text":"Windows PowerShell ile Command Prompt arasındaki fark nedir?","intent":"general_chat","split":"holdout"},
+    {"id":"tr29","category":"technical","text":"CPU ile GPU hangi işleri yapar?","intent":"general_chat","split":"dev"},
+    {"id":"tr30","category":"technical","text":"Bir HTTP isteğinde timeout hatası neden oluşur?","intent":"general_chat","split":"dev","screen":true}
+  ],
+  "negative_cases": [
+    {"id":"silence_short","kind":"silence","seconds":0.5},
+    {"id":"silence_long","kind":"silence","seconds":3.0},
+    {"id":"noise_white","kind":"noise","seconds":3.0,"seed":42}
+  ]
+}
