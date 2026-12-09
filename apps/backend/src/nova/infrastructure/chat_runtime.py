@@ -11,13 +11,14 @@ from nova.infrastructure.model_catalog import ModelCatalog
 
 
 class ChatRuntime:
-    def __init__(self, path: Path | None, mode='disabled', api_key=None, roots=lambda:()):
+    def __init__(self, path: Path | None, mode='disabled', api_key=None, roots=lambda:(),mcp_repositories=lambda:()):
         self.path,self.mode=path,mode
         self._api_key=api_key
         self.service=None
         self.lock=threading.RLock()
         self.temporary=None
         self.roots=roots
+        self.mcp_repositories=mcp_repositories
 
     def get(self):
         with self.lock:
@@ -38,7 +39,7 @@ class ChatRuntime:
             # Fake, gerçek fiyat snapshot'ı süresi dolsa da ağsız contract testi olarak çalışır.
             # Bu istisna gerçek adapter/benchmark için geçerli değildir.
             catalog=ModelCatalog(valid_until=datetime.max.replace(tzinfo=timezone.utc)) if self.mode=='fake' else ModelCatalog()
-            self.service=ChatService(BudgetStore(self.path),catalog,provider,self.mode=='fake',roots=self.roots)
+            self.service=ChatService(BudgetStore(self.path),catalog,provider,self.mode=='fake',roots=self.roots,mcp_repositories=self.mcp_repositories)
             from nova.application.capability_lifecycle import CapabilityLifecycle
             self.service.capabilities=CapabilityLifecycle(self.service)
             self.service.instruction_capabilities=CapabilityLifecycle(self.service,profile='instruction')

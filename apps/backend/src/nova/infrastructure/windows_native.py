@@ -47,7 +47,12 @@ class WindowsNative:
     def known_folder(self, name: str) -> Path:
         ids={'program_files':'905e63b6-c1bf-494e-b29c-65b732d3d21a',
              'program_files_x86':'7c5a40ef-a0fb-4bfc-874a-c0f2e0b9fa8e',
-             'local_app_data':'f1b32785-6fba-4fcf-9d55-7b8e7f157091'}
+             'local_app_data':'f1b32785-6fba-4fcf-9d55-7b8e7f157091',
+             'desktop':'b4bfcc3a-db2c-424c-b029-7fe99a87c641',
+             'documents':'fdd39ad0-238f-46af-adb4-6c85480369c7',
+             'profile':'5e6c858f-0e22-4760-9afe-ea3317b67173',
+             'program_data':'62ab5d82-fdc1-4dc3-a9dd-070d1d495d97',
+             'roaming_app_data':'3eb685db-65f9-4cf6-a03a-e3ef65729f3d'}
         if name not in ids:raise TaskError('PATH_DENIED','Native kök kayıtlı değil.',403)
         shell=ctypes.WinDLL('shell32.dll',winmode=0x800)
         ole=ctypes.WinDLL('ole32.dll',winmode=0x800)
@@ -84,7 +89,7 @@ class WindowsNative:
         finally:self.kernel.CloseHandle(token)
 
     @contextmanager
-    def guarded(self, path: Path, *, _parent_leased=False):
+    def guarded(self, path: Path, *, _parent_leased=False, _access=0x80000000, _share=1, _filesystem=False):
         """Tüm ancestor'ları rename/reparse yarışına karşı açık tutar; leaf yazılamaz."""
         text = str(path)
         pure = PureWindowsPath(text)
@@ -102,7 +107,7 @@ class WindowsNative:
             for item in parents:
                 is_leaf = item == path
                 # Dizinlere write sharing, rename/delete sharing yok. Leaf salt-okuma sharing.
-                handle = self.kernel.CreateFileW(str(item),0x80000000,1 if is_leaf else 3,None,3,0x02300000,None)
+                handle = self.kernel.CreateFileW(str(item),_access if is_leaf else 0x80000000,_share if is_leaf else 3,None,3,0x02300000,None)
                 if handle == ctypes.c_void_p(-1).value:
                     raise TaskError("PATH_UNAVAILABLE", "Konum kilitli, erişilemiyor veya mevcut değil.", 403)
                 stack.callback(self.kernel.CloseHandle,handle)
@@ -114,6 +119,12 @@ class WindowsNative:
                 if not self.kernel.GetFileInformationByHandleEx(handle,0,ctypes.byref(basic),ctypes.sizeof(basic)):
                     raise TaskError('PATH_DENIED','Dosyanın değişiklik kimliği doğrulanamadı.',403)
                 info.change_time=basic.changed
+                if _filesystem and info.attributes&0x400000:
+                    raise TaskError('FS_CLOUD_DENIED','Recall-on-data-access konum desteklenmiyor.',403)
+                if _filesystem and info.attributes&16:
+                    case=w.DWORD()
+                    if not self.kernel.GetFileInformationByHandleEx(handle,23,ctypes.byref(case),4) or case.value&1:
+                        raise TaskError('FS_CASE_UNSUPPORTED','Case-sensitive ancestor dizin desteklenmiyor.',403)
                 if info.attributes & (0x400 | 0x1000 | 0x40000):
                     raise TaskError("REPARSE_DENIED", "Reparse, offline veya bulut konumuna izin verilmiyor.", 403)
                 if not self.kernel.GetFinalPathNameByHandleW(handle,final,len(final),0):

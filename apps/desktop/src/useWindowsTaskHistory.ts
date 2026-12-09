@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { listWindowsTasks } from './windows';
+import { listWindowsTasks,olderWindowsTasks } from './windows';
 import type { TaskView } from './tasks';
 
 // One owner for the real list; selection and approval render the same snapshots.
 export function useWindowsTaskHistory(connected: boolean) {
   const [tasks, setTasks] = useState<TaskView[]>([]);
+  const [limited,setLimited]=useState(false);
+  const [nextCursor,setNextCursor]=useState<string|null>(null);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [stale, setStale] = useState(false);
@@ -25,7 +27,7 @@ export function useWindowsTaskHistory(connected: boolean) {
     try {
       const rows = await listWindowsTasks();
       if (!alive.current || !online.current || connection !== epoch.current || request !== revision.current) return;
-      setTasks(rows.slice(0, 20));
+      setTasks(rows.slice(0, 20));setLimited(!!rows.has_more);setNextCursor(rows.next_cursor??null);
       setLoaded(true);
       setStale(false);
     } catch {
@@ -40,6 +42,17 @@ export function useWindowsTaskHistory(connected: boolean) {
       }
     }
   }, []);
+
+  const older=useCallback(async()=>{
+    if(!nextCursor||!alive.current||!online.current||pending.current!==null)return;
+    const request=++revision.current;const connection=epoch.current;pending.current=request;setLoading(true);setError('');
+    try{
+      const rows=await olderWindowsTasks(nextCursor);
+      if(!alive.current||!online.current||connection!==epoch.current||request!==revision.current)return;
+      setTasks(rows);setLimited(!!rows.has_more);setNextCursor(rows.next_cursor??null);setLoaded(true);setStale(false);
+    }catch{if(alive.current&&request===revision.current){setStale(true);setError('Eski görev sayfası okunamadı. Geçmişi yenileyin.');}}
+    finally{if(alive.current&&request===revision.current){pending.current=null;setLoading(false);}}
+  },[nextCursor]);
 
   useEffect(() => {
     alive.current = true;
@@ -61,6 +74,8 @@ export function useWindowsTaskHistory(connected: boolean) {
       pending.current = null;
     };
   }, [connected, refresh]);
+
+  useEffect(()=>{const changed=()=>{void refresh();};window.addEventListener('can-task-changed',changed);return()=>window.removeEventListener('can-task-changed',changed);},[refresh]);
 
   const beginUpdate = useCallback(() => {
     const connection = epoch.current;
@@ -87,5 +102,5 @@ export function useWindowsTaskHistory(connected: boolean) {
     setLoading(false);
     setStale(true);
   }, []);
-  return { tasks, loading, loaded, stale, error, refresh, beginUpdate, markStale, invalidate };
+  return { tasks, limited, loading, loaded, stale, error, refresh, older, beginUpdate, markStale, invalidate };
 }

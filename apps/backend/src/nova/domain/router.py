@@ -51,7 +51,20 @@ class IntentRouter:
             return Unsupported(reason='unsupported_capability')
         return None
 
-    def resolve(self,text,roots=()):
+    def resolve(self,text,roots=(),mcp_repositories=()):
+        from nova.domain.filesystem_intents import resolve_filesystem
+        fs=resolve_filesystem(text)
+        if fs is not None:return TextResult(text,normalize_text(text),Intent.UNKNOWN,explanation(fs)),fs,False
+        # Canonical native grammar keeps priority, including missing-root guidance.
+        # MCP is an extension of this resolver, not a competing execution route.
+        native=self._resolve_native(text,roots)
+        if native[1].kind in ('local_answer','tool_request','plan_proposal') or isinstance(native[1],Clarification) and native[1].reason=='root_selection':return native
+        from nova.domain.mcp_intents import resolve_mcp
+        mcp=resolve_mcp(normalize_text(text),mcp_repositories)
+        if mcp is not None:return TextResult(text,normalize_text(text),Intent.UNKNOWN,explanation(mcp)),mcp,False
+        return native
+
+    def _resolve_native(self,text,roots=()):
         """The existing router's typed extension; no provider or execution access.
 
         roots may be a lazy trusted ID supplier, never a user/model path.

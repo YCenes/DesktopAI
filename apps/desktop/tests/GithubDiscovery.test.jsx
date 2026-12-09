@@ -20,7 +20,7 @@ it.each(['stage','unknown','numeric','injection'])('rejects unsafe diagnostic pa
  if(mode==='injection')v.diagnostic.validation_locations=['secret\r\nvalue'];
  expect(()=>decodeGithub(v)).toThrow();
 });
-it.each(['http400','list401'])('local client readiness is distinct; error refreshes locally without retry: %s',async mode=>{
+it.each(['http400','list401','limit'])('local client readiness is distinct; error refreshes locally without retry: %s',async mode=>{
  const v=data[mode],seen=[];let reads=0;
  vi.mocked(invoke).mockImplementation((_,args)=>{
   seen.push(args.operation);
@@ -37,10 +37,29 @@ it.each(['http400','list401'])('local client readiness is distinct; error refres
  expect(screen.getByText('GitHub bağlantısını kapat').disabled).toBe(false);
  expect(screen.getByText('GitHub bağlantısını aç').disabled).toBe(true);
  expect(screen.queryByText(/Yerel istemci hazır/)).toBeNull();
+ if(mode==='limit'){
+  await screen.findByText(/sse_line_bytes/);
+  expect(screen.getByText(/Yapılandırılmış sınır: 65536/)).toBeTruthy();
+ }
+});
+it('rejects unsafe numeric limit diagnostics',()=>{
+ const v=structuredClone(data.limit.failed);
+ v.diagnostic.resource_limit.observed_min=true;expect(()=>decodeGithub(v)).toThrow();
+ v.diagnostic.resource_limit.observed_min=65536;expect(()=>decodeGithub(v)).toThrow();
+ v.diagnostic.resource_limit.observed_min=65537;v.diagnostic.resource_limit.raw='forbidden';expect(()=>decodeGithub(v)).toThrow();
 });
 it('failed local status refresh discards stale readiness',async()=>{
  let n=0;
  vi.mocked(invoke).mockImplementation((_,args)=>args.operation==='mcp_github_state'&&n++===0?Promise.resolve(data.http400.client):Promise.reject({error_code:'MCP_REMOTE_INCOMPATIBLE',message:'Kontrollü hata',request_id:null}));
  render(<GithubPanel connected/>);fireEvent.click(await screen.findByText('GitHub uyumluluğunu doğrula'));
  await screen.findByText(/önceki durum gösterilmiyor/);expect(screen.queryByText(/Yerel istemci hazır/)).toBeNull();
+});
+it('persisted depth16 failure is historical after a new successful connection',async()=>{
+ const state={...structuredClone(data.http400.client),diagnostic:structuredClone(data.limit.failed.diagnostic),diagnostic_current:false};
+ vi.mocked(invoke).mockResolvedValue(state);
+ render(<GithubPanel connected/>);
+ await screen.findByText(/Geçmiş bağlantı hatası saklanıyor/);
+ expect(screen.queryByText(/^Kaynak sınırı:/)).toBeNull();
+ expect(screen.getByText(/Yerel istemci hazır/)).toBeTruthy();
+ expect(()=>decodeGithub({...state,diagnostic_current:true})).toThrow();
 });

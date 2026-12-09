@@ -1,3 +1,4 @@
+import {FilesystemPermissions,FilesystemTask} from './FilesystemPanel';
 import {GithubPanel} from './GithubPanel';
 import {McpPanel} from './McpPanel';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -63,6 +64,8 @@ export function App(){
     <a className="skip-link" href="#workspace-content">İçeriğe geç</a>
     <div className="app-shell" onClickCapture={event=>{
       const anchor=(event.target as HTMLElement).closest('a');
+      if(anchor?.hash==='#filesystem-permissions'){event.preventDefault();navigate('permissions');requestAnimationFrame(()=>document.getElementById('filesystem-permissions')?.focus());}
+      if(anchor?.hash==='#connections'){event.preventDefault();navigate('settings');requestAnimationFrame(()=>document.getElementById('connections')?.focus());}
       if(anchor?.hash==='#system-permissions'||anchor?.hash==='#application-permissions'){event.preventDefault();openPermissions();}
     }}>
       <aside className="app-sidebar" aria-label="CAN çalışma alanı">
@@ -82,12 +85,12 @@ export function App(){
         </div>
         <div id="page-tasks" className="workspace-page" tabIndex={-1} hidden={page!=='tasks'}>
           <PlanPanel connected={ready} offeredGoal={planGoal} historyTarget="plan-history-slot" onHistorySelect={()=>navigate('tasks')}/>
-          <WindowsPanel connected={ready} draft={windowsDraft} policyRevision={permissionRevision} onPermissions={openPermissions} proposal={taskProposal} historyTarget="task-history-slot" onApprovalNavigate={()=>navigate('tasks')}/>
+          <FilesystemTask connected={ready}/><WindowsPanel connected={ready} draft={windowsDraft} policyRevision={permissionRevision} onPermissions={openPermissions} proposal={taskProposal} historyTarget="task-history-slot" onApprovalNavigate={()=>navigate('tasks')}/>
         </div>
         <div id="page-history" className="workspace-page" tabIndex={-1} hidden={page!=='history'}><div id="plan-history-slot"/><div id="task-history-slot"/></div>
-        <div id="page-permissions" className="workspace-page" tabIndex={-1} hidden={page!=='permissions'}><ApplicationPermissionPanel connected={ready} onPolicyChanged={()=>setPermissionRevision(v=>v+1)}/><SystemPermissionPanel connected={ready} onPolicyChanged={()=>setPermissionRevision(v=>v+1)}/></div>
+        <div id="page-permissions" className="workspace-page" tabIndex={-1} hidden={page!=='permissions'}><ApplicationPermissionPanel connected={ready} onPolicyChanged={()=>setPermissionRevision(v=>v+1)}/><FilesystemPermissions connected={ready}/><SystemPermissionPanel connected={ready} onPolicyChanged={()=>setPermissionRevision(v=>v+1)}/></div>
         <div id="page-voice" className="workspace-page" tabIndex={-1} hidden={page!=='voice'}><div id="voice-settings-slot"/><WakePanel connected={ready} diagnosticsTarget="wake-diagnostics-slot" onStatusChange={updateWake}/><VoiceMemoryPanel connected={ready}/></div>
-        <div id="page-settings" className="workspace-page" tabIndex={-1} hidden={page!=='settings'}><div id="cloud-settings-slot"/><McpPanel connected={ready}/><GithubPanel connected={ready}/></div>
+        <div id="page-settings" className="workspace-page" tabIndex={-1} hidden={page!=='settings'}><div id="cloud-settings-slot"/><div id="connections" tabIndex={-1}><McpPanel connected={ready}/><GithubPanel connected={ready}/></div></div>
         <div id="page-developer" className="workspace-page" tabIndex={-1} hidden={page!=='developer'}>
           <div className="notice">Bu alan ürün tanılaması içindir. Simülasyon sonuçları gerçek Windows işlemi değildir.</div>
           <section className="panel"><h2>Yerel metin yolu</h2><TextPanel connected={ready} onProposal={acceptProposal}/></section>

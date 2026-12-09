@@ -1,3 +1,4 @@
+import {fsCall} from './filesystem';
 import { decodeTask, ipc, validAction, sameAction, type ActionRequest, type TaskView } from "./tasks";
 import { inputError, TextProcessingError } from "./text";
 
@@ -18,11 +19,13 @@ export async function createWindowsTask(action:ActionRequest) {
   if(!sameAction(task.action,action))throw new TextProcessingError("IPC_CONTRACT_ERROR","Eylem bağlamı eşleşmiyor.");
   return task;
 }
-export async function listWindowsTasks():Promise<TaskView[]> {
-  const reply=await ipc("list_windows_tasks");
-  if(typeof reply!=="object" || reply===null || Object.keys(reply).join()!=="tasks" || !("tasks" in reply) || !Array.isArray(reply.tasks) || reply.tasks.length>20)throw new TextProcessingError("IPC_CONTRACT_ERROR","Windows geçmişi doğrulanamadı.");
-  return reply.tasks.map(t=>check(decodeTask(t)));
+export type WindowsHistoryPage=TaskView[] & {has_more?:boolean;next_cursor?:string|null};
+function historyPage(reply:unknown):WindowsHistoryPage {
+ if(typeof reply!=="object"||reply===null||!("tasks" in reply)||!Array.isArray(reply.tasks)||reply.tasks.length>20||Object.keys(reply).some(k=>!["tasks","has_more","next_cursor"].includes(k))||"has_more" in reply&&typeof reply.has_more!=="boolean"||"next_cursor" in reply&&reply.next_cursor!==null&&(typeof reply.next_cursor!=="string"||!(/^[a-f0-9-]{36}$/).test(reply.next_cursor)))throw new TextProcessingError("IPC_CONTRACT_ERROR","Windows geçmişi doğrulanamadı.");
+ return Object.assign(reply.tasks.map(t=>check(decodeTask(t))),{has_more:'has_more' in reply&&reply.has_more===true,next_cursor:'next_cursor' in reply?reply.next_cursor as string|null:null});
 }
+export async function listWindowsTasks():Promise<WindowsHistoryPage>{return historyPage(await ipc("list_windows_tasks"));}
+export async function olderWindowsTasks(cursor:string):Promise<WindowsHistoryPage>{return historyPage(await fsCall('history',{cursor}));}
 export async function decideWindowsApproval(taskId:string,approvalId:string,approve:boolean) {
   return check(decodeTask(await ipc("decide_windows_approval",{taskId,approvalId,approve})),taskId);
 }

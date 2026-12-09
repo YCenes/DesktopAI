@@ -19,8 +19,10 @@ def fixture(mode='http400'):
   @contextmanager
   def stream(self,method,url,headers,content,extensions):
    v=json.loads(content);requests.append(v['method']);assert v['method']!='tools/call'
-   failing=(v['method']=='tools/list') if mode in ('schema','list401','loss','idle_loss') else True
+   failing=(v['method']=='tools/list') if mode in ('schema','list401','loss','idle_loss','limit') else True
    if failing:
+    if mode=='limit':
+     reply=Response(dict(jsonrpc='2.0',id=v['id'],result=dict(resultType='complete',ttlMs=0,cacheScope='private',tools=[],_meta=dict(note='x'*65536))),headers=[(b'content-type',b'text/event-stream')]);reply.raw=b'data: '+reply.raw+b'\n\n';yield reply;return
     if mode=='loss':raise __import__('httpcore2').ReadError('synthetic untrusted exception text')
     if mode in ('http400','list401'):
      yield Response(dict(jsonrpc='2.0',id=v['id'],error=dict(code=-32022,message='untrusted error '+SECRET)),400 if mode=='http400' else 401)
@@ -45,7 +47,7 @@ def fixture(mode='http400'):
    client=post('connect').json();assert client['connection_stage']=='client_ready' and not requests
    result=post('discover')
    protocol=None
-   if mode in ('schema','list401','loss','idle_loss'):
+   if mode in ('schema','list401','loss','idle_loss','limit'):
     result.raise_for_status();protocol=result.json();assert protocol['connection_stage']=='protocol_verified'
     if mode=='idle_loss':
      service.mcp.github.runtime.failure='MCP_REMOTE_TRANSPORT_FAILED';service.mcp.github.runtime.close()
@@ -67,4 +69,4 @@ def fixture(mode='http400'):
     raw=db.execute("SELECT body FROM records WHERE key='github:connection-diagnostic'").fetchone()[0]
    assert SECRET not in raw and 'untrusted error' not in raw and len(raw.encode())<=2048
    return dict(client=client,protocol=protocol,failed=failed,disconnected=disconnected,failure=failure,requests=requests)
-if __name__=='__main__':print(json.dumps({mode:fixture(mode) for mode in ('http400','rpc','version','malformed','schema','list401','loss','idle_loss')},ensure_ascii=True))
+if __name__=='__main__':print(json.dumps({mode:fixture(mode) for mode in ('http400','rpc','version','malformed','schema','list401','loss','idle_loss','limit')},ensure_ascii=True))

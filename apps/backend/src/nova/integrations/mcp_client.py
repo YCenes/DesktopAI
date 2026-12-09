@@ -19,6 +19,7 @@ class McpConnection:
         self.process=None;self.session=None;self.loop=None;self.stop=None;self.failure=None;self.failure_type=None;self.started=threading.Event();self.ended=threading.Event();self.send_guard=None;self.call_id=None;self.sent_calls=0;self.active_seconds=0.;self.allowed='connect';self.closing=False
         self.factory=process_factory;self.configuration=configuration;self.pending=set();self.pending_lock=threading.Lock();self.call_dispatched=False;self.confirmed_error=None;self.connection_stage='owned_process'
         self.validation_locations=[]
+        self.resource_limit=None
         self.thread=threading.Thread(target=self._thread,daemon=True,name='can-mcp-io');start=time.monotonic();self.thread.start()
         if not self.started.wait(self.connect_limit):self.close();invalid('MCP_CONNECT_TIMEOUT')
         self.active_seconds=time.monotonic()-start
@@ -53,6 +54,7 @@ class McpConnection:
                     if 'error' in raw:self.confirmed_error=raw['id']
                     await rsend.send(SessionMessage(WIRE.validate_python(raw)))
             except BaseException as e:
+                self.resource_limit=self.resource_limit or getattr(e,'resource_limit',None)
                 self.failure=self.failure or getattr(e,'code','MCP_CONNECTION_LOST');self.failure_type=self.failure_type or type(e).__name__;self.stop.set()
         async def writer():
             try:
@@ -92,6 +94,7 @@ class McpConnection:
                                 self.pending.add((type(value['id']),value['id']))
                         await asyncio.to_thread(self.process.send,raw+b'\n')
             except BaseException as e:
+                self.resource_limit=self.resource_limit or getattr(e,'resource_limit',None)
                 self.failure=self.failure or getattr(e,'code','MCP_CONNECTION_LOST');self.failure_type=self.failure_type or type(e).__name__;self.stop.set()
         async with anyio.create_task_group() as group:
             group.start_soon(reader);group.start_soon(writer)
@@ -99,8 +102,13 @@ class McpConnection:
                 self.session=session;self.started.set();await self.stop.wait()
             group.cancel_scope.cancel()
     def ready(self):return not self.closing and self.failure is None and self.session is not None and self.process is not None and self.process.alive()
+    def fail(self,code):
+        if self.remote and code=='MCP_REMOTE_DATA_LIMIT' and self.resource_limit:
+            from nova.domain.github_mcp import limit_error
+            limit_error(**self.resource_limit)
+        invalid(code)
     def _rpc(self,call,timeout,phase):
-        if not self.ready():invalid(self.failure or 'MCP_DISCONNECTED')
+        if not self.ready():self.fail(self.failure or 'MCP_DISCONNECTED')
         if timeout<=0:invalid('MCP_CONNECT_TIMEOUT')
         self.allowed=phase;self.confirmed_error=None
         future=asyncio.run_coroutine_threadsafe(call(),self.loop)
@@ -108,7 +116,7 @@ class McpConnection:
             until=time.monotonic()+max(.001,timeout)
             while True:
                 if self.failure:
-                    future.cancel();invalid(self.failure)
+                    future.cancel();self.fail(self.failure)
                 try:return future.result(timeout=min(.025,max(.001,until-time.monotonic())))
                 except concurrent.futures.TimeoutError:
                     if time.monotonic()>=until:raise
@@ -118,8 +126,9 @@ class McpConnection:
             if self.confirmed_error is not None:
                 code=getattr(self.process,'observation',{}).get('jsonrpc_error_code')
                 invalid('MCP_METHOD_UNSUPPORTED' if code==-32601 else 'MCP_PROTOCOL_UNSUPPORTED' if code==-32022 else 'MCP_PROTOCOL_REJECTED')
-            self.failure=self.failure or 'MCP_CONNECTION_LOST';self.close();invalid(self.failure)
+            self.failure=self.failure or 'MCP_CONNECTION_LOST';self.close();self.fail(self.failure)
         except BaseException as error:
+            self.resource_limit=self.resource_limit or getattr(error,'resource_limit',None)
             if self.remote:
                 from pydantic import ValidationError
                 if isinstance(error,ValidationError):
@@ -128,7 +137,7 @@ class McpConnection:
                     self.validation_locations=['.'.join(str(x) if type(x) is int and 0<=x<16 else x if type(x) is str and x in public else '?' for x in e['loc'][:5])[:96] or '?' for e in error.errors(include_input=False,include_url=False)[:8]]
                     self.failure=self.failure or 'MCP_RESPONSE_SCHEMA_INVALID'
             self.failure_type=self.failure_type or type(error).__name__
-            self.failure=self.failure or (error.code if isinstance(error,TaskError) else 'MCP_PROTOCOL_ERROR');self.close();invalid(self.failure)
+            self.failure=self.failure or (error.code if isinstance(error,TaskError) else 'MCP_PROTOCOL_ERROR');self.close();self.fail(self.failure)
         finally:self.allowed='idle'
     def discover(self):
         start=time.monotonic()
@@ -147,7 +156,11 @@ class McpConnection:
             for _ in range(2):
                 result=await self.session.list_tools(params=types.PaginatedRequestParams(cursor=cursor) if cursor else None)
                 rows.extend(t.model_dump(by_alias=True,exclude_none=True) for t in result.tools)
-                if len(rows)>self.tool_limit:invalid('MCP_DATA_LIMIT')
+                if len(rows)>self.tool_limit:
+                    if self.remote:
+                        from nova.domain.github_mcp import limit_error
+                        limit_error('discovery','tool_count',self.tool_limit,len(rows))
+                    invalid('MCP_DATA_LIMIT')
                 cursor=result.next_cursor
                 if not cursor:return rows
                 if cursor in seen:invalid('MCP_CURSOR_INVALID')

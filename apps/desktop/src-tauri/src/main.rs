@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod mcp;
+mod filesystem;
 mod github_mcp;
 
 mod application_permissions;
@@ -434,6 +435,7 @@ fn main() {
         .manage(wake::Host::default())
         .invoke_handler(tauri::generate_handler![
             plans::plan_request,
+            filesystem::filesystem_request,
             planner::planner_request,
             skill_import::skill_import_request,
             application_permissions::application_permissions,

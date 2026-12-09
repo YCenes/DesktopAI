@@ -17,7 +17,7 @@ SYSTEM_PROMPT = ('Sen NOVA adlı Türkçe asistansın. Yalnızca Türkçe, doğa
 
 
 class ChatService:
-    def __init__(self, store, catalog, provider=None, simulated=False, roots=lambda:()):
+    def __init__(self, store, catalog, provider=None, simulated=False, roots=lambda:(),mcp_repositories=lambda:()):
         self.store,self.catalog,self.provider,self.simulated=store,catalog,provider,simulated
         self.router=TextProcessingService()
         self.lock=threading.RLock()
@@ -28,6 +28,7 @@ class ChatService:
         self.closed=False
         self.routing_fallback=False
         self.roots=roots
+        self.mcp_repositories=mcp_repositories
 
     def state(self):
         cfg=self.store.settings()
@@ -63,7 +64,7 @@ class ChatService:
         try:
             if str(UUID(request_id))!=request_id:raise ValueError()
         except (ValueError,TypeError):raise ProviderError('REQUEST_REPLAY') from None
-        local,decision,eligible=self.router.resolve(text,self.roots)
+        local,decision,eligible=self.router.resolve(text,self.roots,self.mcp_repositories)
         from nova.domain.planning import manifest
         from nova.domain.routing import Clarification
         from dataclasses import replace

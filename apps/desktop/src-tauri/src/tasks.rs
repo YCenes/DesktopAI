@@ -46,6 +46,23 @@ pub struct WebArguments {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "tool_id", deny_unknown_fields)]
 pub enum ActionRequest {
+    #[serde(rename="windows.list_directory")]
+    FsList{task_id:String,action_id:String,arguments:serde_json::Value,scope:String},
+    #[serde(rename="windows.get_file_info")]
+    FsInfo{task_id:String,action_id:String,arguments:serde_json::Value,scope:String},
+    #[serde(rename="windows.read_text_file")]
+    FsRead{task_id:String,action_id:String,arguments:serde_json::Value,scope:String},
+    #[serde(rename="windows.create_directory")]
+    FsDirectory{task_id:String,action_id:String,arguments:serde_json::Value,scope:String},
+    #[serde(rename="windows.create_text_file")]
+    FsText{task_id:String,action_id:String,arguments:serde_json::Value,scope:String},
+    #[serde(rename="windows.rename_path")]
+    FsRename{task_id:String,action_id:String,arguments:serde_json::Value,scope:String},
+    #[serde(rename="windows.copy_file")]
+    FsCopy{task_id:String,action_id:String,arguments:serde_json::Value,scope:String},
+    #[serde(rename="windows.move_file")]
+    FsMove{task_id:String,action_id:String,arguments:serde_json::Value,scope:String},
+
     #[serde(rename="mcp.github.get_file_contents")]
     GithubFile {task_id:String,action_id:String,arguments:crate::github_mcp::Arguments,scope:String},
     #[serde(rename="mcp.github.list_issues")]
@@ -193,6 +210,7 @@ pub fn identifier(value: &str) -> Result<(), TextError> {
 }
 
 impl ActionRequest {
+    pub fn filesystem_tool(&self)->Option<&'static str>{match self{Self::FsList{..}=>Some("windows.list_directory"),Self::FsInfo{..}=>Some("windows.get_file_info"),Self::FsRead{..}=>Some("windows.read_text_file"),Self::FsDirectory{..}=>Some("windows.create_directory"),Self::FsText{..}=>Some("windows.create_text_file"),Self::FsRename{..}=>Some("windows.rename_path"),Self::FsCopy{..}=>Some("windows.copy_file"),Self::FsMove{..}=>Some("windows.move_file"),_=>None}}
     pub fn system_tool(&self) -> Option<&'static str> {
         match self {
             Self::CpuInfo { .. } => Some("windows.get_cpu_info"),
@@ -212,6 +230,7 @@ impl ActionRequest {
     }
     pub fn task_id(&self) -> &str {
         match self {
+            Self::FsList{task_id,..}|Self::FsInfo{task_id,..}|Self::FsRead{task_id,..}|Self::FsDirectory{task_id,..}|Self::FsText{task_id,..}|Self::FsRename{task_id,..}|Self::FsCopy{task_id,..}|Self::FsMove{task_id,..}=>task_id,
             Self::GithubFile{task_id,..}|Self::GithubIssues{task_id,..}|Self::GithubPulls{task_id,..}=>task_id,
             Self::McpSearch { task_id, .. } | Self::McpTopic { task_id, .. } => task_id,
             Self::Open { task_id, .. }
@@ -233,6 +252,15 @@ impl ActionRequest {
     }
     pub fn validate(&self) -> Result<(), TextError> {
         let (task, action, valid) = match self {
+            Self::FsList{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="windows.filesystem.metadata"&&crate::filesystem::arguments("windows.list_directory",arguments)),
+            Self::FsInfo{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="windows.filesystem.metadata"&&crate::filesystem::arguments("windows.get_file_info",arguments)),
+            Self::FsRead{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="windows.filesystem.read_text"&&crate::filesystem::arguments("windows.read_text_file",arguments)),
+            Self::FsDirectory{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="windows.filesystem.create"&&crate::filesystem::arguments("windows.create_directory",arguments)),
+            Self::FsText{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="windows.filesystem.create"&&crate::filesystem::arguments("windows.create_text_file",arguments)),
+            Self::FsRename{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="windows.filesystem.rename"&&crate::filesystem::arguments("windows.rename_path",arguments)),
+            Self::FsCopy{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="windows.filesystem.copy"&&crate::filesystem::arguments("windows.copy_file",arguments)),
+            Self::FsMove{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="windows.filesystem.move"&&crate::filesystem::arguments("windows.move_file",arguments)),
+
             Self::GithubFile{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="mcp.github.read"&&arguments.valid("get_file_contents")),
             Self::GithubIssues{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="mcp.github.read"&&arguments.valid("list_issues")),
             Self::GithubPulls{task_id,action_id,arguments,scope}=>(task_id,action_id,scope=="mcp.github.read"&&arguments.valid("list_pull_requests")),
@@ -421,7 +449,7 @@ pub enum TaskStatus {
     Unknown,
 }
 
-fn root_id(value: &str) -> bool {
+pub(crate) fn root_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 32
         && value
@@ -488,6 +516,7 @@ pub struct ProcessDetails {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ToolDetails {
+    Filesystem(crate::filesystem::Details),
     Process(ProcessDetails),
     Mcp(crate::mcp::Details),
     Github(crate::github_mcp::Details),
@@ -496,6 +525,7 @@ pub enum ToolDetails {
 impl ToolDetails {
     fn valid(&self) -> bool {
         match self {
+            Self::Filesystem(d) => d.valid(),
             Self::System(d) => d.valid(),
             Self::Mcp(d) => d.valid(),
             Self::Github(d)=>d.valid(),
@@ -535,6 +565,14 @@ pub struct TaskView {
 impl TaskView {
     pub fn validate(&self) -> Result<(), TextError> {
         self.action.validate()?;
+        if let Some(result)=&self.result {match (&result.details,self.action.filesystem_tool()){
+            (Some(ToolDetails::Filesystem(d)),Some(t)) if d.operation==t=>{
+                let v=serde_json::to_value(&self.action).map_err(|_|TextError::contract())?;let a=&v["arguments"];
+                let source=a.get("source").or_else(||a.get("directory")).cloned().unwrap_or(serde_json::Value::Null);
+                let destination=if t=="windows.rename_path"{serde_json::json!({"parent":a["parent"],"name":a["new_name"]})}else{a.get("destination").cloned().unwrap_or(serde_json::Value::Null)};
+                if d.source.clone().unwrap_or(serde_json::Value::Null)!=source||d.destination.clone().unwrap_or(serde_json::Value::Null)!=destination{return Err(TextError::contract())}
+            },
+            (Some(ToolDetails::Filesystem(_)),_)|(Some(_),Some(_))=>return Err(TextError::contract()),(_,Some(_)) if self.status==TaskStatus::Succeeded=>return Err(TextError::contract()),_=>()}}
         let github=match &self.action{
             ActionRequest::GithubFile{arguments,..}=>Some(("mcp.github.get_file_contents",arguments)),ActionRequest::GithubIssues{arguments,..}=>Some(("mcp.github.list_issues",arguments)),ActionRequest::GithubPulls{arguments,..}=>Some(("mcp.github.list_pull_requests",arguments)),_=>None};
         if let Some(result)=&self.result{match (&result.details,github){(Some(ToolDetails::Github(d)),Some((tool,args))) if d.tool_id==tool&&d.contract_sha256==args.contract_sha256&&d.repository==format!("{}/{}",args.parameters["owner"].as_str().unwrap_or(""),args.parameters["repo"].as_str().unwrap_or("")).to_lowercase()&&if tool=="mcp.github.get_file_contents"{d.data["path"]==args.parameters["path"]&&d.data["reference"]==args.parameters.get("ref").or_else(||args.parameters.get("sha")).cloned().unwrap_or(serde_json::Value::Null)}else{d.data["per_page"]==args.parameters["perPage"]}=>(),(Some(ToolDetails::Github(_)),_)=>return Err(TextError::contract()),(_,Some(_)) if self.status==TaskStatus::Succeeded=>return Err(TextError::contract()),_=>()}}
@@ -593,7 +631,7 @@ impl TaskView {
                     || a.action != self.action
                     || a.risk != "high"
                     || !a.expires_at.is_finite()
-                    || a.expected_effect.chars().count() > 512
+                    || a.expected_effect.chars().count() > 640
                     || a.policy_version.len() > 64
                     || self.status != TaskStatus::AwaitingApproval
             });
@@ -607,6 +645,8 @@ impl TaskView {
 #[serde(deny_unknown_fields)]
 pub struct TaskList {
     pub tasks: Vec<TaskView>,
+    #[serde(default)] pub has_more:bool,
+    #[serde(default)] pub next_cursor:Option<String>,
 }
 
 #[cfg(test)]

@@ -163,14 +163,20 @@ class ExecutionService:
             from nova.domain.system_tools import MUTATIONS
             binding=json.loads(record['specification'])['endpoint_ref'] if action.tool_id in MUTATIONS else None
             result = self.dispatch(action,deadline,decision.policy_version,**({'resource_binding':binding} if binding else {}))
-            if type(result) is not ExecutionResult or result.simulated != action.tool_id.startswith('fake.') or result.status not in ('succeeded','unknown'):
+            from nova.domain.filesystem import TOOLS as FS
+            if type(result) is not ExecutionResult or result.simulated != action.tool_id.startswith('fake.') or result.status not in (('succeeded','failed','unknown') if action.tool_id in FS else ('succeeded','unknown')):
                 raise ValueError("invalid fake result")
+            if action.tool_id in FS and result.details and result.details.error_code:adapter_code=result.details.error_code
+            if action.tool_id in FS:
+                from nova.domain.filesystem import valid_result as fs_result
+                if not fs_result(action,result):raise ValueError('Invalid filesystem receipt')
             from nova.domain.plans import valid_result,KINDS
             if action.tool_id in KINDS and result.status=='succeeded' and not valid_result(result,action.tool_id):
                 raise TaskError('PLAN_RESULT_INVALID','Yerel ölçüm sonucu doğrulanamadı; değer kullanılmadı.')
         except TaskError as error:
             from nova.domain.system_tools import SYSTEM_TOOLS
-            if action.tool_id in SYSTEM_TOOLS or action.tool_id.startswith('mcp.'):adapter_code=error.code
+            from nova.domain.filesystem import TOOLS as FS
+            if action.tool_id in SYSTEM_TOOLS or action.tool_id in FS or action.tool_id.startswith('mcp.'):adapter_code=error.code
             result = ExecutionResult('failed',error.message,action.tool_id.startswith('fake.'))
         except Exception:
             if action.tool_id.startswith('fake.'):
@@ -191,6 +197,9 @@ class ExecutionService:
     def cancel(self, task_id):
         with self.store.transaction() as db:
             row=self.store.row(db,task_id)
+            from nova.domain.filesystem import TOOLS as FS
+            if self.registry.filesystem and row['status'] not in TERMINAL and json.loads(row['spec'])['tool_id'] in FS and db.execute('SELECT 1 FROM execution_journal WHERE task_id=?',(task_id,)).fetchone():
+                self.registry.filesystem.cancelled.add(task_id)
             mcp=json.loads(row['spec'])['tool_id'].startswith('mcp.') and row['status']=='running'
         if mcp and self.registry.mcp:
             def commit():

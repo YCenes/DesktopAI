@@ -5,6 +5,480 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/plans/filesystem/state": {
+      "get": {
+        "summary": "Fs State",
+        "operationId": "fs_state_api_v1_plans_filesystem_state_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/root-preview": {
+      "post": {
+        "summary": "Fs Root Preview",
+        "operationId": "fs_root_preview_api_v1_plans_filesystem_root_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RootPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RootPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/root-admit": {
+      "post": {
+        "summary": "Fs Root Admit",
+        "operationId": "fs_root_admit_api_v1_plans_filesystem_root_admit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ticket"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/permissions": {
+      "post": {
+        "summary": "Fs Permissions",
+        "operationId": "fs_permissions_api_v1_plans_filesystem_permissions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RootConfigure"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/select": {
+      "post": {
+        "summary": "Fs Select",
+        "operationId": "fs_select_api_v1_plans_filesystem_select_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Select"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Selection"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/content-stage": {
+      "post": {
+        "summary": "Fs Stage",
+        "operationId": "fs_stage_api_v1_plans_filesystem_content_stage_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Staged"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/content": {
+      "post": {
+        "summary": "Fs Content",
+        "operationId": "fs_content_api_v1_plans_filesystem_content_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ticket"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/preview": {
+      "post": {
+        "summary": "Fs Preview",
+        "operationId": "fs_preview_api_v1_plans_filesystem_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/submit": {
+      "post": {
+        "summary": "Fs Submit",
+        "operationId": "fs_submit_api_v1_plans_filesystem_submit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/goal": {
+      "post": {
+        "summary": "Fs Goal",
+        "operationId": "fs_goal_api_v1_plans_filesystem_goal_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Goal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/task-paths": {
+      "post": {
+        "summary": "Fs Task Paths",
+        "operationId": "fs_task_paths_api_v1_plans_filesystem_task_paths_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskId"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Paths"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/task": {
+      "post": {
+        "summary": "Fs Task",
+        "operationId": "fs_task_api_v1_plans_filesystem_task_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskId"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/filesystem/history": {
+      "post": {
+        "summary": "Fs History",
+        "operationId": "fs_history_api_v1_plans_filesystem_history_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/History"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plans/mcp/github/state": {
       "get": {
         "summary": "Github State",
@@ -3755,6 +4229,30 @@
               },
               {
                 "$ref": "#/components/schemas/GithubPullsAction"
+              },
+              {
+                "$ref": "#/components/schemas/Fs0Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs1Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs2Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs3Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs4Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs5Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs6Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs7Action"
               }
             ],
             "title": "Action",
@@ -3768,15 +4266,23 @@
                 "mcp.github.get_file_contents": "#/components/schemas/GithubFileAction",
                 "mcp.github.list_issues": "#/components/schemas/GithubIssuesAction",
                 "mcp.github.list_pull_requests": "#/components/schemas/GithubPullsAction",
+                "windows.copy_file": "#/components/schemas/Fs6Action",
+                "windows.create_directory": "#/components/schemas/Fs3Action",
+                "windows.create_text_file": "#/components/schemas/Fs4Action",
                 "windows.get_cpu_info": "#/components/schemas/SystemAction",
                 "windows.get_disk_usage": "#/components/schemas/SystemAction",
+                "windows.get_file_info": "#/components/schemas/Fs1Action",
                 "windows.get_memory_info": "#/components/schemas/SystemAction",
                 "windows.get_output_volume": "#/components/schemas/SystemAction",
                 "windows.get_power_status": "#/components/schemas/SystemAction",
                 "windows.get_system_info": "#/components/schemas/SystemAction",
+                "windows.list_directory": "#/components/schemas/Fs0Action",
                 "windows.list_visible_apps": "#/components/schemas/SystemAction",
+                "windows.move_file": "#/components/schemas/Fs7Action",
                 "windows.open_app": "#/components/schemas/WindowsAppAction",
                 "windows.open_file": "#/components/schemas/FileOpenAction",
+                "windows.read_text_file": "#/components/schemas/Fs2Action",
+                "windows.rename_path": "#/components/schemas/Fs5Action",
                 "windows.search_files": "#/components/schemas/ScopedSearchAction",
                 "windows.set_output_mute": "#/components/schemas/SystemAction",
                 "windows.set_output_volume": "#/components/schemas/SystemAction",
@@ -3791,6 +4297,7 @@
           },
           "expected_effect": {
             "type": "string",
+            "maxLength": 640,
             "title": "Expected Effect"
           },
           "expires_at": {
@@ -4543,6 +5050,12 @@
                   },
                   {
                     "$ref": "#/components/schemas/PlanDecision"
+                  },
+                  {
+                    "$ref": "#/components/schemas/McpDecision"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FilesystemDecision"
                   }
                 ],
                 "discriminator": {
@@ -4550,7 +5063,9 @@
                   "mapping": {
                     "clarification": "#/components/schemas/ClarificationDecision",
                     "conversation": "#/components/schemas/ConversationDecision",
+                    "filesystem_request": "#/components/schemas/FilesystemDecision",
                     "local_answer": "#/components/schemas/LocalDecision",
+                    "mcp_request": "#/components/schemas/McpDecision",
                     "plan_proposal": "#/components/schemas/PlanDecision",
                     "tool_request": "#/components/schemas/ToolDecision",
                     "unsupported": "#/components/schemas/UnsupportedDecision"
@@ -4609,7 +5124,12 @@
               "ambiguous_target",
               "root_selection",
               "multiple_intents",
-              "unresolved_reference"
+              "unresolved_reference",
+              "mcp_repository_missing",
+              "mcp_repository_ambiguous",
+              "mcp_repository_denied",
+              "mcp_arguments",
+              "mcp_configuration"
             ],
             "title": "Reason"
           },
@@ -4786,6 +5306,33 @@
           "percent"
         ],
         "title": "Condition"
+      },
+      "Content": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "content_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Content Sha256"
+          },
+          "utf8_bytes": {
+            "type": "integer",
+            "maximum": 12288.0,
+            "minimum": 0.0,
+            "title": "Utf8 Bytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "content_sha256",
+          "utf8_bytes"
+        ],
+        "title": "Content"
       },
       "ConversationDecision": {
         "properties": {
@@ -4985,6 +5532,19 @@
         ],
         "title": "DetailsView"
       },
+      "DirectoryArguments": {
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/NewPath"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "destination"
+        ],
+        "title": "DirectoryArguments"
+      },
       "DiskDataView": {
         "properties": {
           "kind": {
@@ -5162,6 +5722,39 @@
         ],
         "title": "EnableImport"
       },
+      "Entry": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/ExistingRef"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "directory",
+              "file"
+            ],
+            "title": "Kind"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Size"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "reference",
+          "kind",
+          "size"
+        ],
+        "title": "Entry"
+      },
       "ErrorResponse": {
         "properties": {
           "error_code": {
@@ -5222,6 +5815,31 @@
           "created_at"
         ],
         "title": "EventView"
+      },
+      "ExistingRef": {
+        "properties": {
+          "root": {
+            "$ref": "#/components/schemas/RootRef"
+          },
+          "relative_path": {
+            "type": "string",
+            "maxLength": 180,
+            "title": "Relative Path"
+          },
+          "identity_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Identity Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "root",
+          "relative_path",
+          "identity_sha256"
+        ],
+        "title": "ExistingRef"
       },
       "FileMatchView": {
         "properties": {
@@ -5320,6 +5938,568 @@
           "identity"
         ],
         "title": "FileOpenPayload"
+      },
+      "FilesystemDecision": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "source": {
+            "type": "string",
+            "const": "rule",
+            "title": "Source"
+          },
+          "kind": {
+            "type": "string",
+            "const": "filesystem_request",
+            "title": "Kind"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "list_directory",
+              "get_file_info",
+              "read_text_file",
+              "create_directory",
+              "create_text_file",
+              "rename_path",
+              "copy_file",
+              "move_file"
+            ],
+            "title": "Operation"
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Target"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "desktop",
+                  "documents",
+                  "selection"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "source",
+          "kind",
+          "operation",
+          "target",
+          "name",
+          "destination"
+        ],
+        "title": "FilesystemDecision"
+      },
+      "Fs0Action": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Task Id"
+          },
+          "action_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Action Id"
+          },
+          "tool_id": {
+            "type": "string",
+            "const": "windows.list_directory",
+            "title": "Tool Id"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/ListArguments"
+          },
+          "scope": {
+            "type": "string",
+            "const": "windows.filesystem.metadata",
+            "title": "Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "action_id",
+          "tool_id",
+          "arguments",
+          "scope"
+        ],
+        "title": "Fs0Action"
+      },
+      "Fs1Action": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Task Id"
+          },
+          "action_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Action Id"
+          },
+          "tool_id": {
+            "type": "string",
+            "const": "windows.get_file_info",
+            "title": "Tool Id"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/SourceArguments"
+          },
+          "scope": {
+            "type": "string",
+            "const": "windows.filesystem.metadata",
+            "title": "Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "action_id",
+          "tool_id",
+          "arguments",
+          "scope"
+        ],
+        "title": "Fs1Action"
+      },
+      "Fs2Action": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Task Id"
+          },
+          "action_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Action Id"
+          },
+          "tool_id": {
+            "type": "string",
+            "const": "windows.read_text_file",
+            "title": "Tool Id"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/SourceArguments"
+          },
+          "scope": {
+            "type": "string",
+            "const": "windows.filesystem.read_text",
+            "title": "Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "action_id",
+          "tool_id",
+          "arguments",
+          "scope"
+        ],
+        "title": "Fs2Action"
+      },
+      "Fs3Action": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Task Id"
+          },
+          "action_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Action Id"
+          },
+          "tool_id": {
+            "type": "string",
+            "const": "windows.create_directory",
+            "title": "Tool Id"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/DirectoryArguments"
+          },
+          "scope": {
+            "type": "string",
+            "const": "windows.filesystem.create",
+            "title": "Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "action_id",
+          "tool_id",
+          "arguments",
+          "scope"
+        ],
+        "title": "Fs3Action"
+      },
+      "Fs4Action": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Task Id"
+          },
+          "action_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Action Id"
+          },
+          "tool_id": {
+            "type": "string",
+            "const": "windows.create_text_file",
+            "title": "Tool Id"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/TextArguments"
+          },
+          "scope": {
+            "type": "string",
+            "const": "windows.filesystem.create",
+            "title": "Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "action_id",
+          "tool_id",
+          "arguments",
+          "scope"
+        ],
+        "title": "Fs4Action"
+      },
+      "Fs5Action": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Task Id"
+          },
+          "action_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Action Id"
+          },
+          "tool_id": {
+            "type": "string",
+            "const": "windows.rename_path",
+            "title": "Tool Id"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/RenameArguments"
+          },
+          "scope": {
+            "type": "string",
+            "const": "windows.filesystem.rename",
+            "title": "Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "action_id",
+          "tool_id",
+          "arguments",
+          "scope"
+        ],
+        "title": "Fs5Action"
+      },
+      "Fs6Action": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Task Id"
+          },
+          "action_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Action Id"
+          },
+          "tool_id": {
+            "type": "string",
+            "const": "windows.copy_file",
+            "title": "Tool Id"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/TransferArguments"
+          },
+          "scope": {
+            "type": "string",
+            "const": "windows.filesystem.copy",
+            "title": "Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "action_id",
+          "tool_id",
+          "arguments",
+          "scope"
+        ],
+        "title": "Fs6Action"
+      },
+      "Fs7Action": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Task Id"
+          },
+          "action_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Action Id"
+          },
+          "tool_id": {
+            "type": "string",
+            "const": "windows.move_file",
+            "title": "Tool Id"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/TransferArguments"
+          },
+          "scope": {
+            "type": "string",
+            "const": "windows.filesystem.move",
+            "title": "Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "action_id",
+          "tool_id",
+          "arguments",
+          "scope"
+        ],
+        "title": "Fs7Action"
+      },
+      "FsDetails": {
+        "properties": {
+          "completion": {
+            "type": "string",
+            "enum": [
+              "filesystem_directory",
+              "filesystem_info",
+              "filesystem_text",
+              "filesystem_mutation"
+            ],
+            "title": "Completion"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "windows.list_directory",
+              "windows.get_file_info",
+              "windows.read_text_file",
+              "windows.create_directory",
+              "windows.create_text_file",
+              "windows.rename_path",
+              "windows.copy_file",
+              "windows.move_file"
+            ],
+            "title": "Operation"
+          },
+          "paths": {
+            "items": {
+              "type": "string",
+              "maxLength": 240
+            },
+            "type": "array",
+            "maxItems": 2,
+            "title": "Paths"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExistingRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPath"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Entries"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "count",
+                  "scan",
+                  "deadline",
+                  "result_bytes",
+                  "policy"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "directory",
+                  "file"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "content_ticket": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f-]{36}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Ticket"
+          },
+          "content_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "none",
+              "complete",
+              "partial",
+              "unknown"
+            ],
+            "title": "Effect"
+          },
+          "bytes_written": {
+            "type": "integer",
+            "maximum": 1048576.0,
+            "minimum": 0.0,
+            "title": "Bytes Written"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "completion",
+          "operation",
+          "paths",
+          "source",
+          "destination",
+          "entries",
+          "complete",
+          "reason",
+          "kind",
+          "size",
+          "content_ticket",
+          "content_sha256",
+          "effect",
+          "bytes_written",
+          "error_code"
+        ],
+        "title": "FsDetails"
       },
       "GithubArgumentsView": {
         "properties": {
@@ -5432,6 +6612,16 @@
       },
       "GithubDiagnostic": {
         "properties": {
+          "resource_limit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourceLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "diagnostic_id": {
             "type": "string",
             "pattern": "^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
@@ -5783,6 +6973,10 @@
               }
             ]
           },
+          "diagnostic_current": {
+            "type": "boolean",
+            "title": "Diagnostic Current"
+          },
           "profile_id": {
             "type": "string",
             "const": "github_remote_read_v1",
@@ -5893,6 +7087,7 @@
         "required": [
           "connection_stage",
           "diagnostic",
+          "diagnostic_current",
           "profile_id",
           "endpoint",
           "protocol",
@@ -6059,6 +7254,62 @@
         ],
         "title": "GithubToolEnable"
       },
+      "Goal": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExistingRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "directory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExistingRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExistingRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Staged"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Goal"
+      },
       "GrantApp": {
         "properties": {
           "app_id": {
@@ -6130,6 +7381,21 @@
         },
         "type": "object",
         "title": "HealthResponse"
+      },
+      "History": {
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Cursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cursor"
+        ],
+        "title": "History"
       },
       "IdentityView": {
         "properties": {
@@ -7943,6 +9209,26 @@
         ],
         "title": "Intent"
       },
+      "ListArguments": {
+        "properties": {
+          "directory": {
+            "$ref": "#/components/schemas/ExistingRef"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Limit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "directory",
+          "limit"
+        ],
+        "title": "ListArguments"
+      },
       "LocalDecision": {
         "properties": {
           "schema_version": {
@@ -8036,6 +9322,50 @@
           "parameters"
         ],
         "title": "McpArgumentsView"
+      },
+      "McpDecision": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "source": {
+            "type": "string",
+            "const": "rule",
+            "title": "Source"
+          },
+          "kind": {
+            "type": "string",
+            "const": "mcp_request",
+            "title": "Kind"
+          },
+          "tool_id": {
+            "type": "string",
+            "enum": [
+              "mcp.github.list_issues",
+              "mcp.github.list_pull_requests",
+              "mcp.can_help.get_topic",
+              "mcp.can_help.search_topics"
+            ],
+            "title": "Tool Id"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "source",
+          "kind",
+          "tool_id",
+          "parameters"
+        ],
+        "title": "McpDecision"
       },
       "McpDetailsView": {
         "properties": {
@@ -8902,6 +10232,26 @@
         ],
         "title": "MutePayload"
       },
+      "NewPath": {
+        "properties": {
+          "parent": {
+            "$ref": "#/components/schemas/ExistingRef"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parent",
+          "name"
+        ],
+        "title": "NewPath"
+      },
       "ObservedApp": {
         "properties": {
           "observed_name": {
@@ -9001,6 +10351,25 @@
           "host_api"
         ],
         "title": "OutputDevice"
+      },
+      "Paths": {
+        "properties": {
+          "paths": {
+            "items": {
+              "type": "string",
+              "maxLength": 240
+            },
+            "type": "array",
+            "maxItems": 2,
+            "title": "Paths"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "paths"
+        ],
+        "title": "Paths"
       },
       "PlanDecision": {
         "properties": {
@@ -9687,6 +11056,132 @@
         ],
         "title": "PreparePlan"
       },
+      "Preview": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Ticket"
+          },
+          "action": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Fs0Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs1Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs2Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs3Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs4Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs5Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs6Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs7Action"
+              }
+            ],
+            "title": "Action",
+            "discriminator": {
+              "propertyName": "tool_id",
+              "mapping": {
+                "windows.copy_file": "#/components/schemas/Fs6Action",
+                "windows.create_directory": "#/components/schemas/Fs3Action",
+                "windows.create_text_file": "#/components/schemas/Fs4Action",
+                "windows.get_file_info": "#/components/schemas/Fs1Action",
+                "windows.list_directory": "#/components/schemas/Fs0Action",
+                "windows.move_file": "#/components/schemas/Fs7Action",
+                "windows.read_text_file": "#/components/schemas/Fs2Action",
+                "windows.rename_path": "#/components/schemas/Fs5Action"
+              }
+            }
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 2,
+            "title": "Paths"
+          },
+          "mutation": {
+            "type": "boolean",
+            "title": "Mutation"
+          },
+          "ttl_seconds": {
+            "type": "integer",
+            "const": 120,
+            "title": "Ttl Seconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticket",
+          "action",
+          "paths",
+          "mutation",
+          "ttl_seconds"
+        ],
+        "title": "Preview"
+      },
+      "PreviewRequest": {
+        "properties": {
+          "tool_id": {
+            "type": "string",
+            "enum": [
+              "windows.list_directory",
+              "windows.get_file_info",
+              "windows.read_text_file",
+              "windows.create_directory",
+              "windows.create_text_file",
+              "windows.rename_path",
+              "windows.copy_file",
+              "windows.move_file"
+            ],
+            "title": "Tool Id"
+          },
+          "arguments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListArguments"
+              },
+              {
+                "$ref": "#/components/schemas/SourceArguments"
+              },
+              {
+                "$ref": "#/components/schemas/DirectoryArguments"
+              },
+              {
+                "$ref": "#/components/schemas/TextArguments"
+              },
+              {
+                "$ref": "#/components/schemas/RenameArguments"
+              },
+              {
+                "$ref": "#/components/schemas/TransferArguments"
+              }
+            ],
+            "title": "Arguments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tool_id",
+          "arguments"
+        ],
+        "title": "PreviewRequest"
+      },
       "ProcessMemory": {
         "properties": {
           "rss_mib": {
@@ -10165,6 +11660,30 @@
         ],
         "title": "RegisteredAppPayload"
       },
+      "RenameArguments": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ExistingRef"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/ExistingRef"
+          },
+          "new_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "New Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "parent",
+          "new_name"
+        ],
+        "title": "RenameArguments"
+      },
       "ResourceEvent": {
         "properties": {
           "audio": {
@@ -10376,6 +11895,61 @@
         ],
         "title": "ResourceEvent"
       },
+      "ResourceLimit": {
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "transport",
+              "sse",
+              "json",
+              "schema",
+              "discovery",
+              "arguments",
+              "result"
+            ],
+            "title": "Stage"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "response_bytes",
+              "sse_line_bytes",
+              "sse_event_bytes",
+              "json_bytes",
+              "json_depth",
+              "json_nodes",
+              "key_characters",
+              "array_items",
+              "schema_visits",
+              "schema_depth",
+              "tool_count"
+            ],
+            "title": "Category"
+          },
+          "configured": {
+            "type": "integer",
+            "maximum": 9007199254740990.0,
+            "minimum": 1.0,
+            "title": "Configured"
+          },
+          "observed_min": {
+            "type": "integer",
+            "maximum": 9007199254740990.0,
+            "minimum": 1.0,
+            "title": "Observed Min"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stage",
+          "category",
+          "configured",
+          "observed_min"
+        ],
+        "title": "ResourceLimit"
+      },
       "ResultView": {
         "properties": {
           "status": {
@@ -10407,6 +11981,9 @@
               },
               {
                 "$ref": "#/components/schemas/GithubDetailsView"
+              },
+              {
+                "$ref": "#/components/schemas/FsDetails"
               },
               {
                 "type": "null"
@@ -10487,6 +12064,185 @@
           "revision"
         ],
         "title": "RevokeApp"
+      },
+      "RootConfigure": {
+        "properties": {
+          "root_id": {
+            "type": "string",
+            "title": "Root Id"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "permissions": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "metadata",
+                "read_text",
+                "create",
+                "rename",
+                "copy",
+                "move"
+              ]
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Permissions"
+          },
+          "remove": {
+            "type": "boolean",
+            "title": "Remove",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "root_id",
+          "revision",
+          "permissions"
+        ],
+        "title": "RootConfigure"
+      },
+      "RootPreview": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Ticket"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "identity_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Identity Sha256"
+          },
+          "ttl_seconds": {
+            "type": "integer",
+            "const": 120,
+            "title": "Ttl Seconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticket",
+          "path",
+          "identity_sha256",
+          "ttl_seconds"
+        ],
+        "title": "RootPreview"
+      },
+      "RootPreviewRequest": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 240,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "known_folder": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "desktop",
+                  "documents"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Folder"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RootPreviewRequest"
+      },
+      "RootRecord": {
+        "properties": {
+          "root_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+            "title": "Root Id"
+          },
+          "grant_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Grant Revision"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "identity_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Identity Sha256"
+          },
+          "permissions": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "metadata",
+                "read_text",
+                "create",
+                "rename",
+                "copy",
+                "move"
+              ]
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Permissions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "root_id",
+          "grant_revision",
+          "path",
+          "identity_sha256",
+          "permissions"
+        ],
+        "title": "RootRecord"
+      },
+      "RootRef": {
+        "properties": {
+          "root_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+            "title": "Root Id"
+          },
+          "grant_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Grant Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "root_id",
+          "grant_revision"
+        ],
+        "title": "RootRef"
       },
       "ScopedSearchAction": {
         "properties": {
@@ -10700,6 +12456,58 @@
           "limit"
         ],
         "title": "SearchParameters"
+      },
+      "Select": {
+        "properties": {
+          "root_id": {
+            "type": "string",
+            "title": "Root Id"
+          },
+          "relative_path": {
+            "type": "string",
+            "maxLength": 180,
+            "title": "Relative Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "root_id",
+          "relative_path"
+        ],
+        "title": "Select"
+      },
+      "Selection": {
+        "properties": {
+          "reference": {
+            "$ref": "#/components/schemas/ExistingRef"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "directory",
+              "file"
+            ],
+            "title": "Kind"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference",
+          "path",
+          "kind",
+          "size"
+        ],
+        "title": "Selection"
       },
       "ServerAdmit": {
         "properties": {
@@ -11152,6 +12960,86 @@
         ],
         "title": "SkillView"
       },
+      "SourceArguments": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ExistingRef"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "SourceArguments"
+      },
+      "Stage": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 12288,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Stage"
+      },
+      "Staged": {
+        "properties": {
+          "content_ticket": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Content Ticket"
+          },
+          "content_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Content Sha256"
+          },
+          "utf8_bytes": {
+            "type": "integer",
+            "maximum": 12288.0,
+            "minimum": 0.0,
+            "title": "Utf8 Bytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content_ticket",
+          "content_sha256",
+          "utf8_bytes"
+        ],
+        "title": "Staged"
+      },
+      "State": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "roots": {
+            "items": {
+              "$ref": "#/components/schemas/RootRecord"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Roots"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "roots"
+        ],
+        "title": "State"
+      },
       "StepSpec": {
         "properties": {
           "step_id": {
@@ -11298,6 +13186,27 @@
           "child"
         ],
         "title": "StepView"
+      },
+      "Submit": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Ticket"
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Request Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticket",
+          "request_id"
+        ],
+        "title": "Submit"
       },
       "SystemAction": {
         "properties": {
@@ -11700,6 +13609,21 @@
         ],
         "title": "SystemPermissionView"
       },
+      "TaskId": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Task Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id"
+        ],
+        "title": "TaskId"
+      },
       "TaskList": {
         "properties": {
           "tasks": {
@@ -11708,6 +13632,23 @@
             },
             "type": "array",
             "title": "Tasks"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "default": false
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
           }
         },
         "additionalProperties": false,
@@ -11770,6 +13711,30 @@
               },
               {
                 "$ref": "#/components/schemas/GithubPullsAction"
+              },
+              {
+                "$ref": "#/components/schemas/Fs0Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs1Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs2Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs3Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs4Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs5Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs6Action"
+              },
+              {
+                "$ref": "#/components/schemas/Fs7Action"
               }
             ],
             "title": "Action",
@@ -11783,15 +13748,23 @@
                 "mcp.github.get_file_contents": "#/components/schemas/GithubFileAction",
                 "mcp.github.list_issues": "#/components/schemas/GithubIssuesAction",
                 "mcp.github.list_pull_requests": "#/components/schemas/GithubPullsAction",
+                "windows.copy_file": "#/components/schemas/Fs6Action",
+                "windows.create_directory": "#/components/schemas/Fs3Action",
+                "windows.create_text_file": "#/components/schemas/Fs4Action",
                 "windows.get_cpu_info": "#/components/schemas/SystemAction",
                 "windows.get_disk_usage": "#/components/schemas/SystemAction",
+                "windows.get_file_info": "#/components/schemas/Fs1Action",
                 "windows.get_memory_info": "#/components/schemas/SystemAction",
                 "windows.get_output_volume": "#/components/schemas/SystemAction",
                 "windows.get_power_status": "#/components/schemas/SystemAction",
                 "windows.get_system_info": "#/components/schemas/SystemAction",
+                "windows.list_directory": "#/components/schemas/Fs0Action",
                 "windows.list_visible_apps": "#/components/schemas/SystemAction",
+                "windows.move_file": "#/components/schemas/Fs7Action",
                 "windows.open_app": "#/components/schemas/WindowsAppAction",
                 "windows.open_file": "#/components/schemas/FileOpenAction",
+                "windows.read_text_file": "#/components/schemas/Fs2Action",
+                "windows.rename_path": "#/components/schemas/Fs5Action",
                 "windows.search_files": "#/components/schemas/ScopedSearchAction",
                 "windows.set_output_mute": "#/components/schemas/SystemAction",
                 "windows.set_output_volume": "#/components/schemas/SystemAction",
@@ -11865,6 +13838,38 @@
           "events"
         ],
         "title": "TaskView"
+      },
+      "TextArguments": {
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/NewPath"
+          },
+          "content_ticket": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Content Ticket"
+          },
+          "content_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Content Sha256"
+          },
+          "utf8_bytes": {
+            "type": "integer",
+            "maximum": 12288.0,
+            "minimum": 0.0,
+            "title": "Utf8 Bytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "destination",
+          "content_ticket",
+          "content_sha256",
+          "utf8_bytes"
+        ],
+        "title": "TextArguments"
       },
       "TextRequest": {
         "properties": {
@@ -11952,6 +13957,12 @@
               },
               {
                 "$ref": "#/components/schemas/PlanDecision"
+              },
+              {
+                "$ref": "#/components/schemas/McpDecision"
+              },
+              {
+                "$ref": "#/components/schemas/FilesystemDecision"
               }
             ],
             "title": "Routing",
@@ -11960,7 +13971,9 @@
               "mapping": {
                 "clarification": "#/components/schemas/ClarificationDecision",
                 "conversation": "#/components/schemas/ConversationDecision",
+                "filesystem_request": "#/components/schemas/FilesystemDecision",
                 "local_answer": "#/components/schemas/LocalDecision",
+                "mcp_request": "#/components/schemas/McpDecision",
                 "plan_proposal": "#/components/schemas/PlanDecision",
                 "tool_request": "#/components/schemas/ToolDecision",
                 "unsupported": "#/components/schemas/UnsupportedDecision"
@@ -11982,6 +13995,21 @@
           "routing"
         ],
         "title": "TextResponse"
+      },
+      "Ticket": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "pattern": "^[0-9a-f-]{36}$",
+            "title": "Ticket"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticket"
+        ],
+        "title": "Ticket"
       },
       "ToolAdmit": {
         "properties": {
@@ -12179,6 +14207,23 @@
           "topic_id"
         ],
         "title": "TopicParameters"
+      },
+      "TransferArguments": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ExistingRef"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/NewPath"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "destination"
+        ],
+        "title": "TransferArguments"
       },
       "UnsupportedDecision": {
         "properties": {
@@ -12775,6 +14820,12 @@
                   },
                   {
                     "$ref": "#/components/schemas/PlanDecision"
+                  },
+                  {
+                    "$ref": "#/components/schemas/McpDecision"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FilesystemDecision"
                   }
                 ],
                 "discriminator": {
@@ -12782,7 +14833,9 @@
                   "mapping": {
                     "clarification": "#/components/schemas/ClarificationDecision",
                     "conversation": "#/components/schemas/ConversationDecision",
+                    "filesystem_request": "#/components/schemas/FilesystemDecision",
                     "local_answer": "#/components/schemas/LocalDecision",
+                    "mcp_request": "#/components/schemas/McpDecision",
                     "plan_proposal": "#/components/schemas/PlanDecision",
                     "tool_request": "#/components/schemas/ToolDecision",
                     "unsupported": "#/components/schemas/UnsupportedDecision"

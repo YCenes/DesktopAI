@@ -13,10 +13,27 @@ FIELDS={'list_issues':['number','title','state','updated_at'],'list_pull_request
 PROFILE_HASH=digest(dict(id=PROFILE,endpoint=ENDPOINT,protocol=PROTOCOL,tools=NAMES,policy='github-read-1',fields=FIELDS))
 CONNECTION_STAGES=('disconnected','client_ready','protocol_verified','tools_ready','failed')
 PUBLIC_VERSIONS=('2026-07-28','2025-11-25','2025-06-18','2025-03-26','2024-11-05')
+LIMIT_STAGES=('transport','sse','json','schema','discovery','arguments','result')
+LIMIT_CATEGORIES=('response_bytes','sse_line_bytes','sse_event_bytes','json_bytes','json_depth','json_nodes','key_characters','array_items','schema_visits','schema_depth','tool_count')
+DISCOVERY_JSON_DEPTH=64
+def validate_resource_limit(v):
+    if type(v) is not dict or set(v)!={'stage','category','configured','observed_min'} or v['stage'] not in LIMIT_STAGES or v['category'] not in LIMIT_CATEGORIES:invalid('MCP_DIAGNOSTIC_INVALID')
+    if any(type(v[k]) is not int or not 1<=v[k]<=2**53-2 for k in ('configured','observed_min')) or v['observed_min']<=v['configured']:invalid('MCP_DIAGNOSTIC_INVALID')
+    return v
+
+def limit_error(stage,category,configured,observed_min):
+    from nova.domain.tasks import TaskError
+    detail=validate_resource_limit(dict(stage=stage,category=category,configured=configured,observed_min=observed_min))
+    names={'response_bytes':'HTTP yanıt byte','sse_line_bytes':'SSE satır byte','sse_event_bytes':'SSE event byte','json_bytes':'JSON temsil byte','json_depth':'JSON derinlik','json_nodes':'JSON düğüm','key_characters':'JSON alan adı karakter','array_items':'JSON liste öğe','schema_visits':'schema ziyaret','schema_depth':'schema referans derinliği','tool_count':'keşfedilen araç sayısı'}
+    e=TaskError('MCP_REMOTE_DATA_LIMIT',f'MCP {stage}: {names[category]} sınırı {configured}; gözlenen en az {observed_min}. Otomatik tekrar yapılmadı.',409)
+    e.resource_limit=detail
+    raise e
 def validate_diagnostic(v):
     from nova.domain.tasks import identifier
     bound(v,2048)
-    if type(v) is not dict or set(v)!={'diagnostic_id','operation','error_code','category','method','http_status','response_kind','jsonrpc_error_code','server_versions','unrecognized_version','validation_locations','credential_revision','recorded_at_ms'}:invalid('MCP_DIAGNOSTIC_INVALID')
+    required={'diagnostic_id','operation','error_code','category','method','http_status','response_kind','jsonrpc_error_code','server_versions','unrecognized_version','validation_locations','credential_revision','recorded_at_ms'}
+    if type(v) is not dict or not required<=set(v) or set(v)-required-{'resource_limit'}:invalid('MCP_DIAGNOSTIC_INVALID')
+    if v.get('resource_limit') is not None:validate_resource_limit(v['resource_limit'])
     identifier(v['diagnostic_id'])
     if v['operation'] not in ('connect','discover','listing') or v['category'] not in ('authentication','protocol','schema','timeout','transport','configuration','unknown') or type(v['error_code']) is not str or not re.fullmatch('[A-Z_]{1,64}',v['error_code']):invalid('MCP_DIAGNOSTIC_INVALID')
     if v['method'] not in (None,'server/discover','tools/list','tools/call') or v['response_kind'] not in (None,'json','sse','other'):invalid('MCP_DIAGNOSTIC_INVALID')
@@ -27,25 +44,33 @@ def validate_diagnostic(v):
         if type(v[k]) is not int or not 0<=v[k]<=2**53-2:invalid('MCP_DIAGNOSTIC_INVALID')
     if type(v['validation_locations']) is not list or len(v['validation_locations'])>8 or any(type(x) is not str or not re.fullmatch('[A-Za-z0-9_.?]{1,96}',x) for x in v['validation_locations']):invalid('MCP_DIAGNOSTIC_INVALID')
     return v
-def bound(v,limit=262144):
+def bound(v,limit=262144,*,stage='json',discovery=False):
     nodes=0
     def walk(x,d):
         nonlocal nodes
         nodes+=1
-        if nodes>8192 or d>16:invalid('MCP_REMOTE_DATA_LIMIT')
+        if nodes>8192:limit_error(stage,'json_nodes',8192,nodes)
+        # Discovery counts containers from root=1, matching the pre-parse scan.
+        # Other contracts retain their existing depth policy/counting.
+        depth=d+int(type(x) in (dict,list)) if discovery else d
+        ceiling=DISCOVERY_JSON_DEPTH if discovery else 16
+        if depth>ceiling:limit_error(stage,'json_depth',ceiling,depth)
         if type(x) is dict:
-            if any(type(k) is not str or len(k)>128 for k in x):invalid('MCP_REMOTE_DATA_LIMIT')
+            for k in x:
+                if type(k) is not str:invalid('MCP_REMOTE_JSON_INVALID')
+                if len(k)>128:limit_error(stage,'key_characters',128,len(k))
             for a in x.values():walk(a,d+1)
         elif type(x) is list:
-            if len(x)>8192:invalid('MCP_REMOTE_DATA_LIMIT')
+            if len(x)>8192:limit_error(stage,'array_items',8192,len(x))
             for a in x:walk(a,d+1)
-        elif x is not None and type(x) not in (str,int,float,bool):invalid('MCP_REMOTE_DATA_LIMIT')
-        elif type(x) is float and not math.isfinite(x):invalid('MCP_REMOTE_DATA_LIMIT')
+        elif x is not None and type(x) not in (str,int,float,bool):invalid('MCP_REMOTE_JSON_INVALID')
+        elif type(x) is float and not math.isfinite(x):invalid('MCP_REMOTE_JSON_INVALID')
     walk(v,0)
-    if len(json.dumps(v,ensure_ascii=False,allow_nan=False).encode('utf8'))>limit:invalid('MCP_REMOTE_DATA_LIMIT')
+    size=len(json.dumps(v,ensure_ascii=False,allow_nan=False).encode('utf8'))
+    if size>limit:limit_error(stage,'json_bytes',limit,size)
     return v
-def parse(raw,limit=262144):
-    if len(raw)>limit:invalid('MCP_REMOTE_DATA_LIMIT')
+def parse(raw,limit=262144,*,discovery=False):
+    if len(raw)>limit:limit_error('json','json_bytes',limit,len(raw))
     depth=0;quoted=False;escape=False
     for c in raw:
         if quoted:
@@ -55,7 +80,8 @@ def parse(raw,limit=262144):
         elif c==34:quoted=True
         elif c in (91,123):
             depth+=1
-            if depth>16:invalid('MCP_REMOTE_DATA_LIMIT')
+            ceiling=DISCOVERY_JSON_DEPTH if discovery else 16
+            if depth>ceiling:limit_error('json','json_depth',ceiling,depth)
         elif c in (93,125):depth-=1
     def pairs(items):
         d={}
@@ -63,7 +89,7 @@ def parse(raw,limit=262144):
             if k in d:invalid('MCP_REMOTE_JSON_INVALID')
             d[k]=v
         return d
-    try:return bound(json.loads(raw.decode('utf8'),object_pairs_hook=pairs,parse_constant=lambda _:invalid()),limit)
+    try:return bound(json.loads(raw.decode('utf8'),object_pairs_hook=pairs,parse_constant=lambda _:invalid()),limit,discovery=discovery)
     except (ValueError,UnicodeError,RecursionError):invalid('MCP_REMOTE_JSON_INVALID')
 def repository(owner,repo):
     if type(owner) is not str or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9-]{0,38}',owner) or type(repo) is not str or not re.fullmatch('[A-Za-z0-9_.-]{1,100}',repo) or repo in ('.','..'):invalid('MCP_REPOSITORY_INVALID')
@@ -72,6 +98,9 @@ def parameters(name,v,canonical=False):
     if name not in NAMES or type(v) is not dict:invalid('MCP_ARGUMENTS_INVALID')
     repository(v.get('owner'),v.get('repo'))
     if name=='get_file_contents':
+        if not any(type(v.get(k)) is str and v[k] for k in ('ref','sha')):
+            from nova.domain.tasks import TaskError
+            raise TaskError('MCP_REFERENCE_REQUIRED','Dosya okumak için açık refs/heads/... veya refs/tags/... referansı ya da tam commit SHA girin.',409)
         if set(v) not in ({'owner','repo','path','ref'},{'owner','repo','path','sha'}):invalid('MCP_ARGUMENTS_INVALID')
         p=v['path']
         if not text(p,240) or any(c in p for c in ('\\',':','%')) or any(x in ('','..','.') for x in p.split('/')) or any(re.search(r'(?i)^(\.env(?:\..*)?|id_rsa|id_ed25519|credentials|.*\.pem)$',x) for x in p.split('/')):invalid('MCP_FILE_SCOPE_DENIED')
@@ -82,17 +111,18 @@ def parameters(name,v,canonical=False):
         if set(v)!={'owner','repo','state','perPage'}|(extra if canonical else set()):invalid('MCP_ARGUMENTS_INVALID')
         if v['state'] not in (('OPEN','CLOSED') if name=='list_issues' else ('open','closed','all')) or type(v['perPage']) is not int or not 1<=v['perPage']<=10:invalid('MCP_ARGUMENTS_INVALID')
         if canonical and (v['fields']!=FIELDS[name] or name=='list_pull_requests' and (type(v['page']) is not int or v['page']!=1)):invalid('MCP_ARGUMENTS_INVALID')
-    bound(v,2048)
+    bound(v,2048,stage='arguments')
     return {**v,**({} if name=='get_file_contents' or canonical else {'fields':FIELDS[name],**({'page':1} if name=='list_pull_requests' else {})})}
 
 def validate_schema(schema):
-    bound(schema,32768)
+    bound(schema,32768,stage='schema',discovery=True)
     visits=0
     allowed={'type','properties','required','additionalProperties','items','enum','const','default','description','title','minLength','maxLength','minimum','maximum','minItems','maxItems','anyOf','oneOf','allOf','not','$defs','$ref','$schema','x-mcp-header'}
     def check(s,stack=()):
         nonlocal visits
         visits+=1
-        if visits>8192 or len(stack)>16:invalid('MCP_REMOTE_SCHEMA_UNSUPPORTED')
+        if visits>8192:limit_error('schema','schema_visits',8192,visits)
+        if len(stack)>16:limit_error('schema','schema_depth',16,len(stack))
         if type(s) is bool:return
         if type(s) is not dict or set(s)-allowed:invalid('MCP_REMOTE_SCHEMA_UNSUPPORTED')
         if '$ref' in s:
@@ -118,7 +148,7 @@ def validate_schema(schema):
     except Exception:invalid('MCP_REMOTE_SCHEMA_UNSUPPORTED')
     return schema
 def definition(raw):
-    bound(raw,70000)
+    bound(raw,70000,stage='schema',discovery=True)
     if type(raw) is not dict or raw.get('name') not in NAMES or set(raw)-{'name','title','description','inputSchema','outputSchema','annotations','_meta','icons'}:invalid('MCP_TOOL_UNSUPPORTED')
     s=validate_schema(raw.get('inputSchema'));validate_schema(raw.get('outputSchema'))
     def headers(node,path=()):
@@ -173,8 +203,33 @@ class GithubDetails:
     contract_sha256:str
     repository:str
     data:dict
+
+def tool_error(result,observation):
+    """Public error categories only; never persist arbitrary provider error text."""
+    from nova.domain.tasks import TaskError
+    reason='GitHub aracı isError=true döndürdü; ayrıntılı uzak neden doğrulanamadı. Dosya, açık referans ve token erişimini kontrol edin.'
+    known=(
+        ('failed to resolve git reference:', 'GitHub git referansını çözemedi. Açık dal/tag veya SHA ve repository erişimini kontrol edin.'),
+        ('failed to inspect repository file', 'GitHub dosya içeriğini inceleyemedi; uzak dosya okuma başarısız oldu.'),
+        ('failed to get file contents', 'GitHub dosya içeriğini döndüremedi; dosya yolu, açık referans ve erişimi kontrol edin.'),
+        ('failed to get GitHub client', 'GitHub sunucusu dosya erişim istemcisini hazırlayamadı.'),
+    )
+    content=result.get('content')
+    if type(content) is list and len(content)<=8:
+        texts=[b.get('text') for b in content if type(b) is dict and b.get('type')=='text']
+        if len(texts)==1 and type(texts[0]) is str and len(texts[0])<=2048:
+            for prefix,message in known:
+                if texts[0].startswith(prefix):reason=message;break
+    status=observation.get('http_status') if type(observation) is dict else None
+    http=f' HTTP {status}.' if type(status) is int and 100<=status<=599 else ' HTTP durumu kaydedilmedi.'
+    raise TaskError('MCP_TOOL_ERROR',reason+http+' Yerel dosya normalizasyonu çalışmadı. Otomatik tekrar yapılmadı.',409)
 def normalize(tool,args,result,definition,secret):
-    bound(result)
+    try:bound(result,stage='result')
+    except UnicodeError:
+        if tool=='mcp.github.get_file_contents':
+            from nova.domain.github_file import reject
+            reject('encoding')
+        raise
     if secret and secret in json.dumps(result,ensure_ascii=False):invalid('MCP_REMOTE_SECRET_ECHO')
     if result.get('resultType')!='complete' or result.get('isError') is not False:invalid('MCP_REMOTE_RESULT_INVALID')
     data=result.get('structuredContent')
@@ -182,33 +237,18 @@ def normalize(tool,args,result,definition,secret):
     # Text is a redundant representation, never a second source of authority.
     content=result.get('content')
     if type(content) is not list or len(content)>8:invalid('MCP_REMOTE_RESULT_INVALID')
-    if tool=='mcp.github.get_file_contents' and type(data) is dict and content==data.get('content'):
-        pass # reviewed upstream preserves its original inline content blocks
-    else:
+    if tool!='mcp.github.get_file_contents':
         for block in content:
             if type(block) is not dict or set(block)-{'type','text','annotations','_meta'} or block.get('type')!='text' or type(block.get('text')) is not str:invalid('MCP_REMOTE_RESULT_INVALID')
             try:copy=parse(block['text'].encode('utf8'))
             except Exception:invalid('MCP_REMOTE_RESULT_INVALID')
             if copy!=data:invalid('MCP_REMOTE_RESULT_MISMATCH')
-    from jsonschema import Draft202012Validator
-    if not Draft202012Validator(definition['outputSchema']).is_valid(data):invalid('MCP_REMOTE_RESULT_INVALID')
+        from jsonschema import Draft202012Validator
+        if not Draft202012Validator(definition['outputSchema']).is_valid(data):invalid('MCP_REMOTE_RESULT_INVALID')
     n=tool.rsplit('.',1)[1]
     if n=='get_file_contents':
-        if type(data) is not dict or set(data)!={'content'} or type(data['content']) is not list or not 1<=len(data['content'])<=8:invalid('MCP_REMOTE_FILE_UNSUPPORTED')
-        blocks=[b for b in data['content'] if type(b) is dict and b.get('type')=='resource']
-        if len(blocks)!=1 or any(type(b) is not dict or b.get('type') not in ('text','resource') for b in data['content']):invalid('MCP_REMOTE_FILE_UNSUPPORTED')
-        r=blocks[0].get('resource',{})
-        if set(blocks[0])-{'type','resource','annotations','_meta'}:invalid('MCP_REMOTE_FILE_UNSUPPORTED')
-        if type(r) is not dict or set(r)-{'uri','mimeType','text'} or type(r.get('text')) is not str or len(r['text'].encode('utf8'))>12288 or '\0' in r['text']:invalid('MCP_REMOTE_FILE_UNSUPPORTED')
-        from urllib.parse import quote
-        base='repo://'+args['owner']+'/'+args['repo']
-        reference='/sha/'+args['sha'] if 'sha' in args else '/'+('/'.join(args['ref'].split('/')[:2]))+'/'+quote('/'.join(args['ref'].split('/')[2:]),safe='')
-        expected=base+reference+'/contents/'+quote(args['path'],safe='/')
-        if r.get('uri')!=expected or not (type(r.get('mimeType')) is str and (r['mimeType'].split(';')[0].startswith('text/') or r['mimeType'].split(';')[0] in ('application/json','application/javascript','application/xml'))):invalid('MCP_REMOTE_FILE_UNSUPPORTED')
-        if any(ord(c)<32 and c not in '\n\r\t' for c in r['text']):invalid('MCP_REMOTE_FILE_UNSUPPORTED')
-        for b in data['content']:
-            if b['type']=='text' and (set(b)-{'type','text','annotations','_meta'} or type(b.get('text')) is not str or any(x in b['text'].lower() for x in ('symlink','dereferenced','default branch'))):invalid('MCP_REMOTE_FILE_UNSUPPORTED')
-        data=dict(kind='file',path=args['path'],reference=args.get('ref') or args['sha'],text=r['text'],completeness='complete')
+        from nova.domain.github_file import file_data
+        data=file_data(args,result,definition['outputSchema'])
     else:
         if n=='list_issues' and (type(data) is not dict or set(data)-{'issues','totalCount','pageInfo'} or 'issues' not in data):invalid('MCP_REMOTE_RESULT_INVALID')
         rows=data.get('issues') if n=='list_issues' and type(data) is dict else data
@@ -223,7 +263,7 @@ def normalize(tool,args,result,definition,secret):
         more=page_info.get('hasNextPage') if type(page_info) is dict else None
         if more is not None and type(more) is not bool:invalid('MCP_REMOTE_RESULT_INVALID')
         data=dict(kind='issues' if n=='list_issues' else 'pull_requests',items=rows,total=total,has_next=more,page=1,per_page=args['perPage'],completeness='page_only')
-    bound(data,16384)
+    bound(data,16384,stage='result')
     details=GithubDetails('mcp_remote_result',PROFILE,tool,digest(definition),repository(args['owner'],args['repo']),data)
     from dataclasses import asdict
     validate_details(asdict(details))

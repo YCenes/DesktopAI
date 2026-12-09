@@ -26,4 +26,18 @@ export function githubDetails(v:unknown):v is GithubDetails{
  const allowed=v.tool_id==='mcp.github.list_issues'?['number','title','state','updated_at']:['number','title','state','draft','html_url'];
  return d.items.every(r=>obj(r)&&Object.keys(r).every(k=>allowed.includes(k))&&revision(r.number)&&r.number>0&&text(r.title,512)&&['OPEN','CLOSED','open','closed'].includes(String(r.state))&&(!Object.hasOwn(r,'draft')||typeof r.draft==='boolean')&&['updated_at','html_url'].every(k=>!Object.hasOwn(r,k)||text(r[k],512)));
 }
-export function boundedGithub(v:unknown):boolean{let nodes=0;function visit(x:unknown,d:number):boolean{if(++nodes>32768||d>20)return false;if(Array.isArray(x))return x.every(v=>visit(v,d+1));if(obj(x))return Object.keys(x).every(k=>k.length<=128&&visit(x[k],d+1));return x===null||typeof x==='boolean'||typeof x==='string'||typeof x==='number'&&Number.isFinite(x);}return visit(v,0)&&new TextEncoder().encode(JSON.stringify(v)).length<=262144;}
+export function boundedGithub(v:unknown):boolean{
+ let nodes=0;
+ function visit(x:unknown,d:number,path:(string|number)[],schema=false):boolean{
+  // Only discovered tool definitions get the 64-container policy. The management
+  // envelope, diagnostics and other metadata keep the existing depth20 bound.
+  const root=path.length===3&&path[0]==='tools'&&typeof path[1]==='number'&&path[2]==='schema';
+  if(root){d=0;schema=true;}
+  const container=Array.isArray(x)||obj(x);
+  if(++nodes>32768||(schema?d+Number(container)>64:d>20))return false;
+  if(Array.isArray(x))return x.every((v,i)=>visit(v,d+1,[...path,i],schema));
+  if(obj(x))return Object.keys(x).every(k=>k.length<=128&&visit(x[k],d+1,[...path,k],schema));
+  return x===null||typeof x==='boolean'||typeof x==='string'||typeof x==='number'&&Number.isFinite(x);
+ }
+ return visit(v,0,[])&&new TextEncoder().encode(JSON.stringify(v)).length<=262144;
+}

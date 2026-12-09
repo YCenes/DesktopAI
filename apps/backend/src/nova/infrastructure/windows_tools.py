@@ -61,11 +61,29 @@ class WindowsTools:
         return self.system_permissions.version(base)
 
     def approval_spec(self,action):
+        from nova.domain.filesystem import MUTATIONS as FM
+        if action.tool_id in FM:
+            with self.filesystem.gate:
+                self.filesystem.authorize(action)
+                now=self.filesystem.clock()
+                for key in list(self.filesystem.approval_deadlines):
+                    if self.filesystem.approval_deadlines[key]<=now:del self.filesystem.approval_deadlines[key]
+                if len(self.filesystem.approval_deadlines)>=16:raise TaskError('FS_APPROVAL_LIMIT','Bekleyen dosya onayı sınırına ulaşıldı.')
+                self.filesystem.approval_deadlines.setdefault(action.action_id,now+120)
+            return json.dumps({'version':1,'action':json.loads(action.canonical()),'paths':self.filesystem.paths(action)},sort_keys=True,separators=(',',':'),ensure_ascii=False)
         if action.tool_id not in MUTATIONS:return action.canonical()
         self.system_permissions.authorize(action.tool_id)
         return json.dumps({'version':1,'action':json.loads(action.canonical()),'endpoint_ref':self.system.endpoint_ref()},sort_keys=True,separators=(',',':'),ensure_ascii=False)
 
     def approval_binding(self,action,spec):
+        from nova.domain.filesystem import MUTATIONS as FM
+        if action.tool_id in FM:
+            with self.filesystem.gate:
+                if self.filesystem.approval_deadlines.get(action.action_id,0)<=self.filesystem.clock():raise TaskError('FS_APPROVAL_EXPIRED','Dosya onayının 120 saniyelik süresi doldu; yeni önizleme gerekir.')
+                self.filesystem.authorize(action)
+                expected=json.dumps({'version':1,'action':json.loads(action.canonical()),'paths':self.filesystem.paths(action)},sort_keys=True,separators=(',',':'),ensure_ascii=False)
+                if spec!=expected:raise TaskError('APPROVAL_MISMATCH','Dosya onayı görevle eşleşmiyor.',403)
+            return None
         if action.tool_id not in MUTATIONS:
             if spec!=action.canonical():raise TaskError('APPROVAL_MISMATCH','Onay görevle eşleşmiyor.',403)
             return None

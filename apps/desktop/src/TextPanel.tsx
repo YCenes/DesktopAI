@@ -1,4 +1,6 @@
+import {FilesystemTask} from './FilesystemPanel';
 import {PlanOffer} from './PlanPanel';
+import {AssistantMcp} from './AssistantMcp';
 import {ProposalSummary} from './ProposalSummary';
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { inputError, intentLabels, MAX_TEXT_LENGTH, processText, TextProcessingError, type TextReply } from "./text";
@@ -51,8 +53,10 @@ export function TextPanel({ connected,onProposal }: { connected: boolean;onPropo
       {error && <p role="alert">{error}</p>}
       {reply && <div className="text-reply" aria-label="NOVA yanıtı">
         <p role="status">{reply.reply}</p>
-        <p className="note">Algılanan niyet: {reply.routing.kind==='plan_proposal'?'Plan önerisi':reply.routing.kind === 'clarification' ? 'Açıklama gerekli' : reply.routing.kind === 'unsupported' ? 'Desteklenmeyen istek' : reply.routing.kind === 'conversation' ? 'Genel sohbet' : intentLabels[reply.intent]}</p>
+        <p className="note">Algılanan niyet: {reply.routing.kind==='filesystem_request'&&<FilesystemTask connected={connected} goal={reply.original_text}/>}
+        {reply.routing.kind==='mcp_request'?'Bağlantı isteği':reply.routing.kind==='plan_proposal'?'Plan önerisi':reply.routing.kind === 'clarification' ? 'Açıklama gerekli' : reply.routing.kind === 'unsupported' ? 'Desteklenmeyen istek' : reply.routing.kind === 'conversation' ? 'Genel sohbet' : intentLabels[reply.intent]}</p>
         {reply.routing.kind==='plan_proposal'&&<PlanOffer connected={connected} text={reply.original_text} route={reply.routing}/>}
+        {reply.routing.kind==='mcp_request'&&<AssistantMcp connected={connected} route={reply.routing}/>}
         {reply.routing.kind==='clarification'&&reply.routing.reason==='multiple_intents'&&<PlanOffer connected={connected} text={reply.original_text}/>}
         {reply.routing.kind === 'tool_request' && <div className="routing-proposal" aria-label="Görev önerisi">
           <ProposalSummary route={reply.routing}/>

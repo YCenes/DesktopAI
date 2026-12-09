@@ -1,4 +1,7 @@
+import {FilesystemResult} from './FilesystemPanel';
+import {isFs,fsLabels,fsFailure} from './filesystem';
 import {GithubResult} from './GithubPanel';
+import {githubTaskFailure} from './githubMcp';
 import {McpResult} from './McpPanel';
 import { useEffect, useId, useState } from 'react';
 import { taskLabels, type TaskStatus, type TaskView } from './tasks';
@@ -8,6 +11,7 @@ import {SystemResult} from './SystemResult';
 
 export function taskGoal(task: TaskView): string {
   const action = task.action;
+  if(isFs(action.tool_id))return fsLabels[action.tool_id];
   if(action.tool_id.startsWith('mcp.github.'))return 'GitHub: '+action.tool_id.split('.')[2];
   if(isSystemTool(action.tool_id))return systemLabels[action.tool_id];
   switch (action.tool_id) {
@@ -52,7 +56,7 @@ export function TaskDetails({ task, canNavigate, onApproval, onPermissions }: {
   task: TaskView; canNavigate: boolean; onApproval: (id: string) => void;onPermissions?:()=>void;
 }) {
   return <article className="task-detail" aria-label="Seçili görev ayrıntısı">
-    <h3>{taskGoal(task)}</h3>
+    <h3>{taskGoal(task)}</h3><FilesystemResult task={task}/>
     <span className={`task-status status-${task.status}`}>{taskLabels[task.status]}</span>
     <details className="technical-details"><summary>Görev kimliği, kapsam ve argümanlar</summary><dl>
       <dt>Görev kimliği</dt><dd>{task.action.task_id}</dd>
@@ -65,7 +69,7 @@ export function TaskDetails({ task, canNavigate, onApproval, onPermissions }: {
       {task.result.details?.completion==='mcp_remote_result'&&<GithubResult task={task}/>}
       {task.result.details?.completion==='mcp_result'&&<McpResult task={task}/>}
       {task.result.details?.completion==='system_snapshot'&&<SystemResult details={task.result.details}/>}
-      {task.result.details && task.result.details.completion!=='system_snapshot'&&task.result.details.completion!=='mcp_result'&&task.result.details.completion!=='mcp_remote_result' && <>
+      {task.result.details && 'files' in task.result.details && <>
         <p>{({ process_started: 'Process başlatıldı; pencerenin hazır olduğu doğrulanmadı.', handoff_requested: 'Açma isteği iletildi; görüntüleme tamamlandı anlamına gelmez.', metadata_search: 'Sınırlı dosya metadata araması tamamlandı.', search_submitted: 'Web arama isteği iletildi; sonuç sayfası incelenmedi.' })[task.result.details.completion]}</p>
         {task.result.details.files.length > 0 && <ul>{task.result.details.files.map(f => <li key={`${f.root_id}/${f.relative_path}`}>{f.relative_path} · {f.size} byte · {f.root_id}</li>)}</ul>}
         {task.result.details.truncated && <p>Sonuç listesi sınırlandırıldı.</p>}
@@ -73,7 +77,7 @@ export function TaskDetails({ task, canNavigate, onApproval, onPermissions }: {
     </div>}
     {task.error_code && <div className="task-error"><h4>Hata / durum ayrıntısı</h4><p>{task.error_code}</p>
       {isSystemTool(task.action.tool_id)&&<p>Oturumluk sistem iznini ve çıkış aygıtını kontrol edin. Sonuç belirsizse otomatik tekrar yapmayın. <a href="#system-permissions">Sistem izinlerine git</a></p>}
-      <p>{errorDetails[task.error_code] ?? (task.error_code.startsWith('APP_')?permissionError(task.error_code):'Görev bu durum koduyla kaydedildi; ayrıntılı neden doğrulanmadı.')}</p>
+      <p>{(task.action.tool_id.startsWith('mcp.github.')?githubTaskFailure(task.error_code):isFs(task.action.tool_id)?fsFailure(task.error_code):null) ?? errorDetails[task.error_code] ?? (task.error_code.startsWith('APP_')?permissionError(task.error_code):'Görev bu durum koduyla kaydedildi; ayrıntılı neden doğrulanmadı.')}</p>
       {onPermissions&&['PERMISSION_DENIED','APP_DISABLED','APP_IDENTITY_CHANGED','APP_SIGNATURE_INVALID','APP_VERIFICATION_UNAVAILABLE','APP_STORE_UNAVAILABLE'].includes(task.error_code)&&<button onClick={onPermissions}>Uygulama izinlerini aç</button>}
     </div>}
     {task.status === 'unknown' && <p>Sonuç belirsiz. Otomatik tekrar yapılmaz; dış etki gerçekleşmiş olabilir.</p>}
@@ -92,7 +96,7 @@ export function TaskDetails({ task, canNavigate, onApproval, onPermissions }: {
 }
 
 interface Props {
-  tasks: TaskView[]; connected: boolean; loading: boolean; loaded: boolean;
+  tasks: TaskView[]; connected: boolean; loading: boolean; loaded: boolean;limited?:boolean;older?:()=>Promise<void>;
   stale: boolean; error: string; busy: boolean;
   onRefresh: () => void; onApproval: (id: string) => void;
   onPermissions?:()=>void;
@@ -126,6 +130,8 @@ export function WindowsTaskHistory(props: Props) {
       {loading && <p>Görev geçmişi yükleniyor…</p>}
       {!connected && <p>Backend bağlantısı yok. Görev geçmişi güncel değil.</p>}
       {connected && stale && <p>Gösterilen görevler güncel olmayabilir. Geçmişi yenileyin.</p>}
+      {props.limited&&<p>Gösterim en fazla 20 görev / 48 KiB ile sınırlı; eski kayıtlar silinmedi.</p>}
+      {props.limited&&props.older&&<button disabled={!connected||loading||busy||stale} onClick={()=>void props.older?.()}>Daha eski görevleri göster</button>}
       {connected && loaded && !loading && realTasks.length === 0 && <p>Henüz gerçek görev yok.</p>}
       {realTasks.length > 0 && visible.length === 0 && <p>Bu durumda görev bulunamadı.</p>}
     </div>

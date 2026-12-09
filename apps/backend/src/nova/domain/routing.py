@@ -21,6 +21,20 @@ class LocalAnswer(Decision):
 class Conversation(Decision):
     kind: Literal['conversation'] = 'conversation'
 
+@dataclass(frozen=True, kw_only=True)
+class McpRequest(Decision):
+    tool_id: Literal['mcp.github.list_issues','mcp.github.list_pull_requests','mcp.can_help.get_topic','mcp.can_help.search_topics']
+    parameters: dict
+    kind: Literal['mcp_request'] = 'mcp_request'
+
+@dataclass(frozen=True, kw_only=True)
+class FilesystemRequest(Decision):
+    operation:str
+    target:str
+    name:str|None
+    destination:str|None
+    kind:Literal['filesystem_request']='filesystem_request'
+
 
 @dataclass(frozen=True, kw_only=True)
 class PlanProposal(Decision):
@@ -39,7 +53,7 @@ class ToolRequest(Decision):
 
 @dataclass(frozen=True, kw_only=True)
 class Clarification(Decision):
-    reason: Literal['missing_argument','ambiguous_target','root_selection','multiple_intents','unresolved_reference']
+    reason: Literal['missing_argument','ambiguous_target','root_selection','multiple_intents','unresolved_reference','mcp_repository_missing','mcp_repository_ambiguous','mcp_repository_denied','mcp_arguments','mcp_configuration']
     missing_fields: tuple[Literal['app','query','root','request'], ...]
     kind: Literal['clarification'] = 'clarification'
 
@@ -50,7 +64,7 @@ class Unsupported(Decision):
     kind: Literal['unsupported'] = 'unsupported'
 
 
-RoutingDecision = LocalAnswer | Conversation | ToolRequest | Clarification | Unsupported | PlanProposal
+RoutingDecision = LocalAnswer | Conversation | ToolRequest | Clarification | Unsupported | PlanProposal | McpRequest | FilesystemRequest
 
 
 def public(decision):
@@ -60,6 +74,8 @@ def public(decision):
 
 
 def explanation(decision):
+    if isinstance(decision,FilesystemRequest):return 'Yerel dosya isteği anlaşıldı. Kök ve seçimi doğrulayıp önizleyin; açık gönderim ve değişikliklerde ayrıca ekran onayı gerekir. Henüz dosya işlemi yapılmadı; bulut çağrısı yoktur.'
+    if isinstance(decision,McpRequest):return 'Salt okunur bağlantı isteği anlaşıldı. Bağlantı ve izin durumunu kontrol edip önizlemeyi hazırlayın; ayrıca açıkça göndermeden araç çalışmaz. Bulut model çağrısı yapılmadı.'
     if isinstance(decision,PlanProposal):return 'Salt okunur plan önerisi hazır. Henüz ölçüm yapılmadı; ana pencerede planı inceleyip açıkça başlatın.'
     if isinstance(decision,ToolRequest):
         from nova.domain.system_tools import SYSTEM_TOOLS,MUTATIONS
@@ -69,6 +85,11 @@ def explanation(decision):
     if isinstance(decision,Unsupported):return 'Bu hedef veya işlem desteklenmiyor. Farklı bir uygulama seçmedim; görev oluşturulmadı.'
     if isinstance(decision,Clarification):
         return {
+            'mcp_repository_missing':'Repository owner/repo adını veya izinli listedeki kesin repository adını belirtin. Otomatik hedef seçilmedi.',
+            'mcp_repository_ambiguous':'Bu repository adı birden fazla izinli hedefe uyuyor. Tam owner/repo adını belirtin.',
+            'mcp_repository_denied':'Bu repository izinli bağlantı listesinde yok. Ayarlar → Bağlantılar bölümündeki repository seçimini kontrol edin; erişim genişletilmedi.',
+            'mcp_arguments':'Tek bir desteklenen istek belirtin: repository, açık/kapalı durumu ve gerekirse ilk 1–10 sonuç. Yerel destek için bellek, depolama veya pil konusunu belirtin.',
+            'mcp_configuration':'Bağlantı yapılandırması güvenli biçimde okunamadı. Ayarlar → Bağlantılar bölümünü kontrol edin; ağ isteği yapılmadı.',
             'missing_argument':'Hangi hedefi veya arama ifadesini istiyorsunuz? Tam isteği yeniden yazın.',
             'ambiguous_target':'Hedef belirsiz. Tam uygulama veya dosya arama adını belirtin; tahmin etmeyeceğim.',
             'root_selection':'Dosya araması için tek bir izinli kök gerekli. Kök yapılandırmasını kontrol edin; erişim genişletilmedi.',

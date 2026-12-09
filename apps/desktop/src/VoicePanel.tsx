@@ -1,3 +1,4 @@
+import {FilesystemTask} from './FilesystemPanel';
 import {PlanOffer} from './PlanPanel';
 import {PortalSlot} from './ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -191,6 +192,8 @@ export function VoicePanel({connected,compact=false,active=true,onReviewDraft,re
     {sentText&&sentText!==view?.transcript&&<p><strong>Gönderilen düzeltme:</strong> {sentText}</p>}
     {view?.reply&&<p><strong>NOVA:</strong> {view.reply}</p>}
     {view?.state==='idle'&&view.routing?.kind==='plan_proposal'&&<PlanOffer connected={connected} text={sentText||view.transcript} route={view.routing}/>}
+    {!compact&&view?.state==='idle'&&view.routing?.kind==='filesystem_request'&&<FilesystemTask connected={connected} goal={sentText||view.transcript}/>}
+    {!compact&&view?.state==='idle'&&view.routing?.kind==='mcp_request'&&<AssistantMcp connected={connected} route={view.routing}/>}
     {!compact&&view?.state==='idle'&&view.routing?.kind==='clarification'&&view.routing.reason==='multiple_intents'&&<PlanOffer connected={connected} text={sentText||view.transcript}/>}
     {view?.state==='idle'&&view.routing?.kind==='tool_request'&&view.session_id&&onProposal&&<button disabled={!connected} onClick={()=>{
       if(view.routing?.kind==='tool_request'&&view.session_id)onProposal({id:view.session_id,text:sentText||view.transcript,route:view.routing});
@@ -224,3 +227,4 @@ export function VoicePanel({connected,compact=false,active=true,onReviewDraft,re
     </details>}
   </section>;
 }
+import {AssistantMcp} from './AssistantMcp';

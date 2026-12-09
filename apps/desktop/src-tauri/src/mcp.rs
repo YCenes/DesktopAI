@@ -39,7 +39,7 @@ fn topic(v: &Value) -> bool {
         Some("memory_basics" | "storage_basics" | "power_basics")
     )
 }
-fn parameters(n: &str, v: &Value) -> bool {
+pub(crate) fn parameters(n: &str, v: &Value) -> bool {
     match n {
         "search_topics" => {
             exact(v, &["category", "limit"])

@@ -72,14 +72,14 @@ export function WindowsPanel({connected,draft="",policyRevision=0,onPermissions,
     <PortalSlot target={historyTarget}><WindowsTaskHistory {...history} connected={connected} busy={busy} onRefresh={()=>void history.refresh()} onApproval={navigateApproval} onPermissions={onPermissions}/></PortalSlot>
     {busy&&<p aria-live="polite">Windows görev isteği işleniyor...</p>}
     {error&&<p role="alert">{error}</p>}
-    <details className="windows-task-actions" open={tasks.some(t=>t.approval!==null||!!(t.result?.details&&t.result.details.completion!=='system_snapshot'&&t.result.details.completion!=='mcp_result'&&t.result.details.completion!=='mcp_remote_result'&&t.result.details.files.length))}><summary>Windows işlem kontrolleri ve onaylar</summary>
+    <details className="windows-task-actions" open={tasks.some(t=>t.approval!==null||!!(t.result?.details&&t.result.details.completion!=='system_snapshot'&&t.result.details.completion!=='mcp_result'&&t.result.details.completion!=='mcp_remote_result'&&'files' in t.result.details&&t.result.details.files.length))}><summary>Windows işlem kontrolleri ve onaylar</summary>
     <ol className="task-list">{tasks.map(t=><li key={t.action.task_id}>
       <p><strong>{t.action.tool_id}</strong> — {taskLabels[t.status]}</p>
       <p>Hedef ve argümanlar: {t.action.tool_id==='windows.open_file'?`${t.action.arguments.relative_path} (kök: ${t.action.arguments.root_id})`:JSON.stringify(t.action.arguments)} · Kapsam: {t.action.scope}</p>
       {t.error_code&&<p>Durum kodu: {t.error_code}</p>}
       {t.error_code==='PERMISSION_DENIED'&&<p>İzin reddedildi; hedefin kimliği veya izinli kapsam doğrulanamadı.</p>}
       {t.result&&<p>{t.result.message}</p>}
-      {t.result?.details&&t.result.details.completion!=='system_snapshot'&&t.result.details.completion!=='mcp_result'&&t.result.details.completion!=='mcp_remote_result'&&t.result.details.files.map(f=><div key={f.relative_path}><p>{f.relative_path} ({f.size} byte)</p><button disabled={!connected||busy} onClick={()=>void open(f)}>Dosya açma onayı iste: {f.relative_path}</button></div>)}
+      {t.result?.details&&t.result.details.completion!=='system_snapshot'&&t.result.details.completion!=='mcp_result'&&t.result.details.completion!=='mcp_remote_result'&&'files' in t.result.details&&t.result.details.files.map(f=><div key={f.relative_path}><p>{f.relative_path} ({f.size} byte)</p><button disabled={!connected||busy} onClick={()=>void open(f)}>Dosya açma onayı iste: {f.relative_path}</button></div>)}
       {t.approval&&<div className="approval" aria-label="Windows işlemi onayı" tabIndex={-1} ref={node=>{if(node)approvalAreas.current.set(t.action.task_id,node);else approvalAreas.current.delete(t.action.task_id);}}>
         <p>Risk: Yüksek</p><p>Beklenen etki: {t.approval.expected_effect}</p>
         <p>Onay sonu: {new Date(t.approval.expires_at*1000).toLocaleString('tr-TR')}</p>

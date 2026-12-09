@@ -7,6 +7,7 @@ from uuid import UUID
 from nova.domain.mcp import McpArguments,McpDetails
 from nova.domain.github_mcp import GithubArguments,GithubDetails
 from nova.domain.system_tools import EmptyArguments,DiskArguments,VolumeArguments,MuteArguments,SystemDetails
+from nova.domain.filesystem import ListArguments,SourceArguments,DirectoryArguments,TextArguments,RenameArguments,TransferArguments,FilesystemDetails
 
 
 class TaskError(Exception):
@@ -82,7 +83,7 @@ class ActionRequest:
     task_id: str
     action_id: str
     tool_id: str
-    arguments: GithubArguments | McpArguments | OpenAppArguments | SearchFilesArguments | RegisteredAppArguments | ScopedSearchArguments | OpenFileArguments | WebSearchArguments | EmptyArguments | DiskArguments | VolumeArguments | MuteArguments
+    arguments: ListArguments | SourceArguments | DirectoryArguments | TextArguments | RenameArguments | TransferArguments | GithubArguments | McpArguments | OpenAppArguments | SearchFilesArguments | RegisteredAppArguments | ScopedSearchArguments | OpenFileArguments | WebSearchArguments | EmptyArguments | DiskArguments | VolumeArguments | MuteArguments
     scope: str
 
     def canonical(self) -> str:
@@ -151,7 +152,7 @@ class ExecutionResult:
     status: str
     message: str
     simulated: bool = True
-    details: ToolResultDetails | SystemDetails | McpDetails | GithubDetails | None = None
+    details: ToolResultDetails | SystemDetails | McpDetails | GithubDetails | FilesystemDetails | None = None
 
 
 @dataclass(frozen=True)

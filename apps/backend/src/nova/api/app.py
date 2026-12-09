@@ -91,7 +91,8 @@ class LocalSessionBoundary:
                         if chunk["type"] == "http.disconnect":
                             return
                         data = chunk.get("body", b"")
-                        if len(body) + len(data) > 16_384:
+                        limit=81920 if scope.get('path')=='/api/v1/plans/filesystem/content-stage' else 16384
+                        if len(body) + len(data) > limit:
                             response = error_response("REQUEST_TOO_LARGE", "İstek boyutu izin verilen sınırı aşıyor.", 413, request_id)
                             await response(scope, receive, send)
                             return
@@ -130,7 +131,7 @@ def create_app(settings: Settings, *, native_diagnostic=None) -> FastAPI:
     text_service = TextProcessingService()
     tasks = TaskRuntime(settings.task_database,settings.windows_tools_config,managed=True,temporary=settings.windows_tools_temporary)
     chat = ChatRuntime(settings.budget_database,settings.chat_mode,settings.gateway_api_key,
-                       roots=lambda:tuple(tasks.get().registry.windows.roots))
+                       roots=lambda:tuple(tasks.get().registry.windows.roots),mcp_repositories=lambda:tuple(tasks.get().mcp.github.credential()['repositories']))
     journal = ResourceJournal()
     voice = VoiceService(LocalAudio(), LocalSpeech(stt_model=settings.voice_stt_model,profile=settings.voice_stt_profile, journal=journal), chat.get)
     voice.audio.journal = journal
@@ -169,6 +170,41 @@ def create_app(settings: Settings, *, native_diagnostic=None) -> FastAPI:
     def mcp(request):
         permission_manager(request)
         return tasks.get().mcp
+
+    from nova.api import filesystem_schemas as fs
+    def filesystem(request):
+        permission_manager(request)
+        return tasks.get().filesystem
+    @app.get('/api/v1/plans/filesystem/state',response_model=fs.State)
+    def fs_state(request:Request):return filesystem(request).state()
+    @app.post('/api/v1/plans/filesystem/root-preview',response_model=fs.RootPreview)
+    def fs_root_preview(request:Request,payload:fs.RootPreviewRequest):return filesystem(request).root_preview(**payload.model_dump())
+    @app.post('/api/v1/plans/filesystem/root-admit',response_model=fs.State)
+    def fs_root_admit(request:Request,payload:fs.Ticket):return filesystem(request).admit(payload.ticket)
+    @app.post('/api/v1/plans/filesystem/permissions',response_model=fs.State)
+    def fs_permissions(request:Request,payload:fs.RootConfigure):return filesystem(request).configure(**payload.model_dump())
+    @app.post('/api/v1/plans/filesystem/select',response_model=fs.Selection)
+    def fs_select(request:Request,payload:fs.Select):return filesystem(request).select(**payload.model_dump())
+    @app.post('/api/v1/plans/filesystem/content-stage',response_model=fs.Staged)
+    def fs_stage(request:Request,payload:fs.Stage):return filesystem(request).stage(payload.text)
+    @app.post('/api/v1/plans/filesystem/content',response_model=fs.Content)
+    def fs_content(request:Request,payload:fs.Ticket):return filesystem(request).get_content(payload.ticket)
+    @app.post('/api/v1/plans/filesystem/preview',response_model=fs.Preview)
+    def fs_preview(request:Request,payload:fs.PreviewRequest):return filesystem(request).preview(payload.tool_id,payload.arguments.model_dump())
+    @app.post('/api/v1/plans/filesystem/submit',response_model=TaskView)
+    def fs_submit(request:Request,payload:fs.Submit):return filesystem(request).submit(payload.ticket,payload.request_id)
+    @app.post('/api/v1/plans/filesystem/goal',response_model=fs.Preview)
+    def fs_goal(request:Request,payload:fs.Goal):return filesystem(request).prepare_goal(**payload.model_dump())
+    @app.post('/api/v1/plans/filesystem/task-paths',response_model=fs.Paths)
+    def fs_task_paths(request:Request,payload:fs.TaskId):return filesystem(request).task_paths(payload.task_id)
+    @app.post('/api/v1/plans/filesystem/task',response_model=TaskView)
+    def fs_task(request:Request,payload:fs.TaskId):
+        service=filesystem(request);value=service.tasks.view(payload.task_id)
+        from nova.domain.filesystem import TOOLS
+        if value['action']['tool_id'] not in TOOLS:raise TaskError('FS_TASK_INVALID','Bu görev bir dosya işlemi değil.')
+        return value
+    @app.post('/api/v1/plans/filesystem/history',response_model=TaskList)
+    def fs_history(request:Request,payload:fs.History):return filesystem(request).tasks.history(False,before=payload.cursor)
 
     from nova.api.github_schemas import GithubState,CredentialSave,CredentialRemove,GithubToolAdmit,GithubToolEnable,GithubPreviewRequest,GithubPreview
     @app.get('/api/v1/plans/mcp/github/state',response_model=GithubState)
@@ -530,7 +566,7 @@ def create_app(settings: Settings, *, native_diagnostic=None) -> FastAPI:
     def process_text(payload: TextRequest) -> TextResponse:
         # Same canonical resolver as chat; this endpoint never invokes a provider.
         result, decision, _ = text_service.resolve(
-            payload.text, lambda: tuple(tasks.get().registry.windows.roots))
+            payload.text, lambda: tuple(tasks.get().registry.windows.roots), lambda:tuple(tasks.get().mcp.github.credential()['repositories']))
         return TextResponse(**asdict(result), routing=public_routing(decision))
 
     @app.post("/api/v1/tasks", response_model=TaskView)
@@ -540,7 +576,7 @@ def create_app(settings: Settings, *, native_diagnostic=None) -> FastAPI:
 
     @app.get("/api/v1/tasks", response_model=TaskList)
     def list_tasks():
-        return {"tasks": tasks.get().list_tasks(simulated=True)}
+        return tasks.get().history(simulated=True)
 
     def check_kind(task_id: str, simulated: bool):
         service=tasks.get()
@@ -577,7 +613,7 @@ def create_app(settings: Settings, *, native_diagnostic=None) -> FastAPI:
 
     @app.get('/api/v1/windows/tasks',response_model=TaskList)
     def list_windows_tasks():
-        return {'tasks':tasks.get().list_tasks(simulated=False)}
+        return tasks.get().history(simulated=False)
 
     @app.get('/api/v1/windows/tasks/{task_id}',response_model=TaskView)
     def get_windows_task(task_id: str):

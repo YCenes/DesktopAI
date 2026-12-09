@@ -912,6 +912,108 @@ fn launch_command(
 mod tests {
     use super::*;
     #[test]
+    fn github_file_uses_desktop_isolated_runtime() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let data = std::env::temp_dir().join(format!("can-github-file-{nonce}"));
+        let mut command = Command::new(base_python(&root).unwrap());
+        command.args(["-I", "-S", "-u"])
+            .arg(root.join("apps/backend/tests/github_depth_host_child.py")).arg("--files")
+            .current_dir(&root).env_clear().env("NOVA_LOAD_LOCAL_ENV", "0")
+            .env("NOVA_LLM_MODE", "disabled").env("NOVA_TASK_DATA_DIR", &data)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        for key in ["SystemRoot", "WINDIR", "TEMP", "TMP", "LOCALAPPDATA"] {
+            if let Some(value) = std::env::var_os(key) { command.env(key, value); }
+        }
+        #[cfg(windows)] {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+        let owned = launch_command(command, Client::builder().no_proxy().build().unwrap(), "e".repeat(64), Duration::from_secs(15)).unwrap();
+        let supervisor = Supervisor::new();
+        *supervisor.backend.lock().unwrap() = Some(owned);
+        let call = |operation: &str, body| supervisor.plan_call(&format!("/mcp/github/{operation}"), Some(body), true).unwrap();
+        let saved = call("credential", serde_json::json!({"revision":0,"secret":"github_pat_synthetic_fixture_never_valid_123","repositories":["example/demo"]}));
+        call("server-admit", serde_json::json!({"config_sha256":saved["config_sha256"]}));
+        call("connect", serde_json::json!({}));call("discover", serde_json::json!({}));
+        let listed = call("list-tools", serde_json::json!({}));
+        let tool = listed["tools"].as_array().unwrap().iter().find(|t| t["name"]=="get_file_contents").unwrap();
+        call("tool-admit", serde_json::json!({"name":"get_file_contents","contract_sha256":tool["contract_sha256"]}));
+        let state = call("tool-enable", serde_json::json!({"name":"get_file_contents","revision":0,"enabled":true}));
+        call("permission", serde_json::json!({"revision":state["revision"],"enabled":true}));
+        assert!(supervisor.list_windows_tasks().unwrap().tasks.is_empty());
+        for (i, id) in ["10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000002"].iter().enumerate() {
+            let preview = call("preview", serde_json::json!({"name":"get_file_contents","parameters":{"owner":"example","repo":"demo","path":".gitignore","ref":"refs/heads/main"}}));
+            crate::github_mcp::decode(preview.clone(), true).unwrap();
+            let task = call("submit", serde_json::json!({"ticket":preview["ticket"],"request_id":id}));
+            serde_json::from_value::<crate::tasks::TaskView>(task.clone()).unwrap().validate().unwrap();
+            if i==0 {
+                assert_eq!(task["status"], "succeeded");
+                assert_eq!(task["result"]["details"]["data"]["path"], ".gitignore");
+            } else {
+                assert_eq!(task["error_code"], "MCP_REMOTE_FILE_UNSUPPORTED");
+                assert!(task["result"]["message"].as_str().unwrap().contains("[uri_mismatch]"));
+            }
+        }
+        call("disconnect", serde_json::json!({}));
+        let evidence: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(data.join("runtime-evidence.json")).unwrap()).unwrap();
+        assert_eq!(evidence["requests"], serde_json::json!(["server/discover","tools/list","tools/call","tools/call"]));
+        supervisor.stop();assert!(data.starts_with(std::env::temp_dir()));std::fs::remove_dir_all(data).unwrap();
+    }
+    #[test]
+    fn github_discovery_uses_desktop_isolated_runtime_policy() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let data = std::env::temp_dir().join(format!("can-github-runtime-{nonce}"));
+        let mut command = Command::new(base_python(&root).unwrap());
+        command.args(["-I", "-S", "-u"])
+            // Test-only carrier substitution delegates to scripts/dev_backend.py.
+            .arg(root.join("apps/backend/tests/github_depth_host_child.py"))
+            .current_dir(&root).env_clear()
+            .env("NOVA_LOAD_LOCAL_ENV", "0").env("NOVA_LLM_MODE", "disabled")
+            .env("NOVA_TASK_DATA_DIR", &data)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        for key in ["SystemRoot", "WINDIR", "TEMP", "TMP", "LOCALAPPDATA"] {
+            if let Some(value) = std::env::var_os(key) { command.env(key, value); }
+        }
+        #[cfg(windows)] {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+        let owned = launch_command(command, Client::builder().no_proxy().build().unwrap(), "e".repeat(64), Duration::from_secs(15)).unwrap();
+        let supervisor = Supervisor::new();
+        *supervisor.backend.lock().unwrap() = Some(owned);
+        let call = |operation: &str, body| supervisor.plan_call(&format!("/mcp/github/{operation}"), body, operation != "state");
+        let initial = crate::github_mcp::decode(call("state", None).unwrap(), false).unwrap();
+        assert_eq!(initial["diagnostic_current"], false);
+        let saved = call("credential", Some(serde_json::json!({"revision":0,"secret":"github_pat_synthetic_fixture_never_valid_123","repositories":["example/demo"]}))).unwrap();
+        call("server-admit", Some(serde_json::json!({"config_sha256":saved["config_sha256"]}))).unwrap();
+        for operation in ["connect", "discover", "list-tools", "disconnect", "connect", "discover"] {
+            let state = crate::github_mcp::decode(call(operation, Some(serde_json::json!({}))).unwrap(), false).unwrap();
+            assert_eq!(state["diagnostic_current"], false);
+            assert_eq!(state["permission_enabled"], false);
+            assert_eq!(state["tool_call_count"], 0);
+            if operation == "list-tools" { assert_eq!(state["connection_stage"], "tools_ready"); }
+        }
+        assert_eq!(call("list-tools", Some(serde_json::json!({}))).unwrap_err().error_code, "MCP_REMOTE_DATA_LIMIT");
+        let failed = crate::github_mcp::decode(call("state", None).unwrap(), false).unwrap();
+        assert_eq!(failed["diagnostic_current"], true);
+        assert_eq!(failed["diagnostic"]["resource_limit"]["configured"], 64);
+        assert_eq!(failed["diagnostic"]["resource_limit"]["observed_min"], 65);
+        assert_ne!(failed["diagnostic"]["diagnostic_id"], initial["diagnostic"]["diagnostic_id"]);
+        assert!(supervisor.list_windows_tasks().unwrap().tasks.is_empty());
+        call("disconnect", Some(serde_json::json!({}))).unwrap();
+        let evidence: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(data.join("runtime-evidence.json")).unwrap()).unwrap();
+        assert_eq!(evidence["discovery_depth"], 64);
+        assert_eq!(evidence["isolated"], 1);
+        assert_eq!(evidence["no_site"], 1);
+        assert_eq!(evidence["requests"], serde_json::json!(["server/discover","tools/list","server/discover","tools/list"]));
+        supervisor.stop();
+        // Only this test's verified, unique workspace is eligible for cleanup.
+        assert!(data.starts_with(std::env::temp_dir()));
+        std::fs::remove_dir_all(data).unwrap();
+    }
+    #[test]
     fn mcp_connection_uses_desktop_isolated_bootstrap() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let nonce = std::time::SystemTime::now()
@@ -1214,6 +1316,47 @@ mod tests {
         for task in list.tasks {
             task.validate().unwrap();
         }
+    }
+
+    #[test]
+    fn filesystem_isolated_desktop_runtime_real_windows_primitives() {
+        let root=PathBuf::from(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).unwrap().to_path_buf();
+        let nonce=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let data=root.join(format!("can-fs-desktop-{nonce}"));
+        let files=data.join("files");std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("sample.txt"),"yerel sentetik veri").unwrap();
+        let mut command=Command::new(base_python(&root).unwrap());
+        command.args(["-I","-S","-u"]).arg(root.join("scripts/dev_backend.py")).current_dir(&root)
+            .env("NOVA_LOAD_LOCAL_ENV","0").env("NOVA_TASK_DATA_DIR",&data).env("NOVA_LLM_MODE","disabled")
+            .env_remove("AI_GATEWAY_API_KEY").env_remove("NOVA_WINDOWS_TOOLS_CONFIG")
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        let owned=launch_command(command,Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(8)).build().unwrap(),"f".repeat(64),Duration::from_secs(20)).unwrap();
+        let supervisor=Supervisor::new();*supervisor.backend.lock().unwrap()=Some(owned);
+        let call=|op:&str,body:Option<serde_json::Value>|{let v=supervisor.plan_call(&format!("/filesystem/{op}"),body,op!="state").unwrap();crate::filesystem::decode(v,op).unwrap()};
+        let preview=call("root-preview",Some(serde_json::json!({"path":files.to_str().unwrap(),"known_folder":null})));
+        let admitted=call("root-admit",Some(serde_json::json!({"ticket":preview["ticket"]})));
+        assert_eq!(admitted["roots"][0]["permissions"],serde_json::json!([]));
+        let r=&admitted["roots"][0]["root_id"];
+        call("permissions",Some(serde_json::json!({"root_id":r,"revision":admitted["revision"],"permissions":["metadata","read_text","create"],"remove":false})));
+        let dir=call("select",Some(serde_json::json!({"root_id":r,"relative_path":""})));
+        let selected=call("select",Some(serde_json::json!({"root_id":r,"relative_path":"sample.txt"})));
+        let p=call("goal",Some(serde_json::json!({"text":"Seçtiğim metin dosyasını oku.","selection":selected["reference"]})));
+        assert!(supervisor.list_windows_tasks().unwrap().tasks.is_empty());
+        let task=call("submit",Some(serde_json::json!({"ticket":p["ticket"],"request_id":"11111111-0000-4000-8000-000000000001"})));
+        assert_eq!(task["status"],"succeeded");
+        let content=call("content",Some(serde_json::json!({"ticket":task["result"]["details"]["content_ticket"]})));
+        assert_eq!(content["text"],"yerel sentetik veri");
+        let staged=call("content-stage",Some(serde_json::json!({"text":"yeni sentetik dosya"})));
+        let p=call("goal",Some(serde_json::json!({"text":"Seçili klasörde yeni.txt adında metin dosyası oluştur.","directory":dir["reference"],"content":staged})));
+        let pending=call("submit",Some(serde_json::json!({"ticket":p["ticket"],"request_id":"11111111-0000-4000-8000-000000000002"})));
+        assert_eq!(pending["status"],"awaiting_approval");assert!(!files.join("yeni.txt").exists());
+        let task:crate::tasks::TaskView=serde_json::from_value(pending).unwrap();
+        let approval=task.approval.unwrap().approval_id;
+        let done=supervisor.windows_operation("11111111-0000-4000-8000-000000000002",Some((&approval,true)),false).unwrap();
+        assert_eq!(done.status,crate::tasks::TaskStatus::Succeeded);
+        assert_eq!(std::fs::read_to_string(files.join("yeni.txt")).unwrap(),"yeni sentetik dosya");
+        assert_eq!(supervisor.list_windows_tasks().unwrap().tasks.len(),2);
+        supervisor.stop();assert_eq!(data.parent(),Some(root.as_path()));std::fs::remove_dir_all(data).unwrap();
     }
 
     #[test]

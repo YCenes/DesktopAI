@@ -1,7 +1,7 @@
 """Fixed-origin HTTP carrier for the existing SDK session. No auth discovery."""
 import ipaddress,socket,ssl,threading,queue,time,json
 import httpcore2
-from nova.domain.github_mcp import ENDPOINT,PROTOCOL,NAMES,PUBLIC_VERSIONS,parse,bound
+from nova.domain.github_mcp import ENDPOINT,PROTOCOL,NAMES,PUBLIC_VERSIONS,parse,bound,limit_error
 from nova.domain.mcp import invalid
 from nova.domain.tasks import TaskError
 
@@ -89,12 +89,12 @@ class GuardedStream:
     def get_extra_info(self,info):return self.stream.get_extra_info(info)
     def close(self):self.stream.close()
 
-def response_message(raw,request_id):
-    v=parse(raw)
+def response_message(raw,request_id,*,discovery=False):
+    v=parse(raw,discovery=discovery)
     if type(v) is not dict or v.get('jsonrpc')!='2.0' or type(v.get('id')) is not type(request_id) or v.get('id')!=request_id or ('result' in v)==('error' in v) or set(v)-{'jsonrpc','id','result','error'}:invalid('MCP_REMOTE_PROTOCOL_INVALID')
     return v
 
-def read_body(response,request_id,cancelled):
+def read_body(response,request_id,cancelled,*,discovery=False):
     headers={k.decode().lower():v.decode('ascii','ignore') for k,v in response.headers}
     if headers.get('content-encoding','identity')!='identity':invalid('MCP_REMOTE_ENCODING_UNSUPPORTED')
     content_type=headers.get('content-type','').split(';')[0].strip();buf=bytearray();total=0;event=[]
@@ -102,24 +102,25 @@ def read_body(response,request_id,cancelled):
     for chunk in response.iter_stream():
         if cancelled():invalid('MCP_CANCELLED_AFTER_DISPATCH')
         total+=len(chunk)
-        if total>262144:invalid('MCP_REMOTE_DATA_LIMIT')
+        if total>262144:limit_error('transport','response_bytes',262144,total)
         buf.extend(chunk)
         if content_type=='text/event-stream':
             while b'\n' in buf:
                 line,_,rest=buf.partition(b'\n');buf=bytearray(rest);line=line.rstrip(b'\r')
-                if len(line)>65536:invalid('MCP_REMOTE_DATA_LIMIT')
+                if len(line)>65536:limit_error('sse','sse_line_bytes',65536,len(line))
                 if not line:
-                    if event:return response_message(b'\n'.join(event),request_id)
+                    if event:return response_message(b'\n'.join(event),request_id,discovery=discovery)
                     continue
                 if line.startswith(b':'):continue
                 if line.startswith(b'data:'):
                     event.append(line[5:].lstrip(b' '))
-                    if sum(map(len,event))>65536:invalid('MCP_REMOTE_DATA_LIMIT')
+                    size=sum(map(len,event))
+                    if size>65536:limit_error('sse','sse_event_bytes',65536,size)
                 elif line.startswith((b'id:',b'retry:')):continue # never resume or retry
                 elif line!=b'event: message':invalid('MCP_REMOTE_PROTOCOL_INVALID')
-            if len(buf)>65536:invalid('MCP_REMOTE_DATA_LIMIT')
+            if len(buf)>65536:limit_error('sse','sse_line_bytes',65536,len(buf))
     if content_type=='text/event-stream':invalid('MCP_REMOTE_STREAM_INCOMPLETE')
-    return response_message(bytes(buf),request_id)
+    return response_message(bytes(buf),request_id,discovery=discovery)
 
 class HttpPipe:
     """Same send/inbox carrier interface as owned stdio; never starts a process."""
@@ -163,7 +164,7 @@ class HttpPipe:
                         self.retry_after=retry_delay(hints[0]) if len(hints)==1 else 20 if not hints else float('inf')
                         self.cooldown_until=time.monotonic()+self.retry_after
                     invalid({401:'MCP_REMOTE_UNAUTHORIZED',403:'MCP_REMOTE_FORBIDDEN',429:'MCP_REMOTE_RATE_LIMITED',400:'MCP_REMOTE_INCOMPATIBLE'}.get(response.status,'MCP_REMOTE_REDIRECT_DENIED' if 300<=response.status<400 else 'MCP_REMOTE_HTTP_ERROR'))
-                message=read_body(response,v['id'],lambda:self.closed)
+                message=read_body(response,v['id'],lambda:self.closed,discovery=method in ('server/discover','tools/list'))
                 observe_versions(message,self.observation)
                 code=message.get('error',{}).get('code') if type(message.get('error')) is dict else None
                 if type(code) is int and -(2**31)<=code<2**31:self.observation['jsonrpc_error_code']=code
@@ -172,7 +173,8 @@ class HttpPipe:
                     from nova.domain.github_mcp import definition
                     result=message['result']
                     rows=result.get('tools') if type(result) is dict else None
-                    if type(rows) is not list or len(rows)>16:invalid('MCP_REMOTE_SCHEMA_CHANGED')
+                    if type(rows) is not list:invalid('MCP_REMOTE_SCHEMA_CHANGED')
+                    if len(rows)>16:limit_error('discovery','tool_count',16,len(rows))
                     for row in rows:definition(row)
                 self.inbox.put_nowait(message)
         except TaskError:raise

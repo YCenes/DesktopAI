@@ -27,6 +27,10 @@ class TaskService:
         from nova.application.mcp import McpService
         self.mcp=McpService(self)
         self.registry.mcp=self.mcp
+        from nova.application.filesystem import FilesystemService
+        self.filesystem=FilesystemService(self)
+        self.registry.filesystem=self.filesystem
+        if self.registry.windows:self.registry.windows.filesystem=self.filesystem
 
     def create(self, action: ActionRequest, run=True):
         with self.plans.gate:
@@ -104,8 +108,11 @@ class TaskService:
         public_approval = None
         if approval:
             tool = self.registry.validate(action)
+            from nova.domain.filesystem import TOOLS as FS
+            effect=tool.expected_effect
+            if action.tool_id in FS:effect=self.filesystem.describe(action)+'; üzerine yazma yok; ayrı ekran onayı gerekir.'
             public_approval = asdict(ApprovalRequest(approval["approval_id"], action, tool.risk,
-                tool.expected_effect, approval["expires_at"], approval["policy_version"]))
+                effect, approval["expires_at"], approval["policy_version"]))
         events = [dict(e) for e in db.execute("SELECT sequence,kind,status,created_at FROM task_events WHERE task_id=? ORDER BY sequence", (task_id,))]
         return {"api_version": "1", "simulated": action.tool_id.startswith('fake.'), "external_calls": 0,
             "action": asdict(action), "status": row["status"],
@@ -117,6 +124,30 @@ class TaskService:
             condition='' if simulated is None else (" WHERE json_extract(spec,'$.tool_id') LIKE 'fake.%'" if simulated else " WHERE json_extract(spec,'$.tool_id') NOT LIKE 'fake.%'")
             ids = [r[0] for r in db.execute("SELECT task_id FROM tasks"+condition+" ORDER BY rowid DESC LIMIT 20")]
         return [self.view(task_id) for task_id in ids]
+
+    def history(self,simulated=None,before=None):
+        from nova.domain.filesystem import TOOLS as FS
+        conditions=[];params=[]
+        if simulated is not None:conditions.append("json_extract(spec,'$.tool_id') "+("LIKE 'fake.%'" if simulated else "NOT LIKE 'fake.%'"))
+        with self.store.transaction() as db:
+            if before is not None:
+                identifier(before)
+                cursor=db.execute('SELECT rowid FROM tasks WHERE task_id=?',(before,)).fetchone()
+                if cursor is None:raise TaskError('FS_HISTORY_CURSOR','Geçmiş sayfası artık mevcut değil; listeyi yenileyin.')
+                conditions.append('rowid<?');params.append(cursor[0])
+            where=' WHERE '+' AND '.join(conditions) if conditions else ''
+            ids=[r[0] for r in db.execute('SELECT task_id FROM tasks'+where+' ORDER BY rowid DESC LIMIT 21',params)]
+        rows=[self.view(i) for i in ids[:20]];items=[];has_more=False
+        for row in rows:
+            if row['action']['tool_id'] in FS and row['result'] and row['result'].get('details'):
+                detail=row['result']['details']
+                if detail['completion']=='filesystem_directory':
+                    detail['entries']=[];detail['complete']=False;detail['reason']='result_bytes'
+            if len(json.dumps({'tasks':items+[row],'has_more':False},ensure_ascii=False).encode())>49152:
+                has_more=True;break
+            items.append(row)
+        has_more=has_more or len(ids)>len(items)
+        return {'tasks':items,'has_more':has_more,'next_cursor':items[-1]['action']['task_id'] if has_more and items else None}
 
     def cancel(self, task_id):
         identifier(task_id)
@@ -138,6 +169,7 @@ class TaskService:
         return self.view(task_id)
 
     def close(self):
+        self.filesystem.close()
         self.mcp.close()
         self.plans.close()
         self.workflow.close()

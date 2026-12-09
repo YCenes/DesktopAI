@@ -13,6 +13,13 @@ where
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RoutingDecision {
+    FilesystemRequest {schema_version:u8,source:String,operation:String,target:String,name:Option<String>,destination:Option<String>},
+    McpRequest {
+        schema_version: u8,
+        source: String,
+        tool_id: String,
+        parameters: serde_json::Value,
+    },
     PlanProposal {
         schema_version: u8,
         source: String,
@@ -52,7 +59,8 @@ pub enum RoutingDecision {
 impl RoutingDecision {
     pub fn is_model(&self) -> bool {
         match self {
-            Self::PlanProposal { source, .. }
+            Self::FilesystemRequest {source,..} | Self::McpRequest { source, .. }
+            | Self::PlanProposal { source, .. }
             | Self::LocalAnswer { source, .. }
             | Self::Conversation { source, .. }
             | Self::ToolRequest { source, .. }
@@ -62,7 +70,8 @@ impl RoutingDecision {
     }
     pub fn validate(&self) -> Result<(), TextError> {
         let (version, source) = match self {
-            Self::PlanProposal {
+            Self::FilesystemRequest {schema_version,source,..} | Self::McpRequest { schema_version, source, .. }
+            | Self::PlanProposal {
                 schema_version,
                 source,
                 ..
@@ -96,6 +105,15 @@ impl RoutingDecision {
             return Err(TextError::contract());
         }
         match self {
+            Self::FilesystemRequest {source,operation,target,name,destination,..}=>{if source!="rule"||crate::filesystem::category(&format!("windows/{operation}").replace("/",".")).is_none()||target.chars().count()>180||name.as_ref().is_some_and(|n|n.chars().count()>100)||destination.as_deref().is_some_and(|s|!matches!(s,"desktop"|"documents"|"selection")){return Err(TextError::contract())}},
+            Self::McpRequest { tool_id, parameters, .. } => {
+                let valid = match tool_id.as_str() {
+                    "mcp.github.list_issues" | "mcp.github.list_pull_requests" => crate::github_mcp::parameters(tool_id.rsplit('.').next().unwrap(), parameters, false),
+                    "mcp.can_help.search_topics" | "mcp.can_help.get_topic" => crate::mcp::parameters(tool_id.rsplit('.').next().unwrap(), parameters),
+                    _ => false,
+                };
+                if source != "rule" || !valid { return Err(TextError::contract()); }
+            }
             Self::PlanProposal {
                 template,
                 drive,
@@ -148,6 +166,7 @@ impl RoutingDecision {
                         | "root_selection"
                         | "multiple_intents"
                         | "unresolved_reference"
+                        | "mcp_repository_missing" | "mcp_repository_ambiguous" | "mcp_repository_denied" | "mcp_arguments" | "mcp_configuration"
                 ) || missing_fields.is_empty()
                     || missing_fields.len() > 4
                     || missing_fields
@@ -207,3 +226,32 @@ mod tests {
         }
     }
 }
+    #[test]
+    fn natural_mcp_authenticated_backend_payloads() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let out = std::process::Command::new(root.join(".venv/Scripts/python.exe"))
+            .arg(root.join("apps/backend/tests/natural_mcp_fixture.py")).current_dir(&root)
+            .env("NOVA_LOAD_LOCAL_ENV", "0").env_remove("AI_GATEWAY_API_KEY").output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let data: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        for reply in data["replies"].as_array().unwrap() {
+            let t: crate::text::TextReply = serde_json::from_value(reply.clone()).unwrap();
+            t.validate(reply["original_text"].as_str().unwrap()).unwrap();
+        }
+        let chat: crate::chat::ChatReply = serde_json::from_value(data["chat"].clone()).unwrap();
+        chat.validate(data["chat"]["request_id"].as_str().unwrap()).unwrap();
+        for task in data["tasks"].as_array().unwrap() {
+            serde_json::from_value::<crate::tasks::TaskView>(task.clone()).unwrap().validate().unwrap();
+        }
+        for mode in 0..4 {
+            let mut v=data["replies"][0]["routing"].clone();
+            match mode {
+                0 => v["source"]="model".into(),
+                1 => v["tool_id"]="mcp.github.get_file_contents".into(),
+                2 => v["parameters"]["grant"]=true.into(),
+                _ => v["parameters"]["perPage"]=11.into(),
+            };
+            assert!(serde_json::from_value::<RoutingDecision>(v).unwrap().validate().is_err());
+        }
+        assert_eq!(data["cloud_calls"],0);
+    }

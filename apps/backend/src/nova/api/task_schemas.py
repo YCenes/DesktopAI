@@ -3,6 +3,7 @@ from pydantic import BaseModel, ConfigDict, Field,model_validator
 from nova.api.github_schemas import GithubFileAction,GithubIssuesAction,GithubPullsAction,GithubDetailsView
 from nova.api.mcp_schemas import McpSearchAction,McpTopicAction,McpDetailsView
 from nova.api.system_schemas import SystemAction,SystemDetailsView
+from nova.api.filesystem_schemas import FsAction,FsDetails
 
 
 Identifier = Annotated[str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]
@@ -89,7 +90,7 @@ class WebAction(StrictModel):
     scope: Literal['windows.web']
 
 
-ActionPayload = Annotated[OpenAction | SearchAction | WindowsAppAction | ScopedSearchAction | FileOpenAction | WebAction | SystemAction | McpSearchAction | McpTopicAction | GithubFileAction | GithubIssuesAction | GithubPullsAction, Field(discriminator="tool_id")]
+ActionPayload = Annotated[OpenAction | SearchAction | WindowsAppAction | ScopedSearchAction | FileOpenAction | WebAction | SystemAction | McpSearchAction | McpTopicAction | GithubFileAction | GithubIssuesAction | GithubPullsAction | FsAction, Field(discriminator="tool_id")]
 FakeActionPayload = Annotated[OpenAction | SearchAction,Field(discriminator='tool_id')]
 WindowsActionPayload = Annotated[WindowsAppAction | ScopedSearchAction | FileOpenAction | WebAction | SystemAction,Field(discriminator='tool_id')]
 
@@ -110,7 +111,7 @@ class ApprovalView(StrictModel):
     approval_id: Identifier
     action: ActionPayload
     risk: Literal["high"]
-    expected_effect: str
+    expected_effect: Annotated[str,Field(max_length=640)]
     expires_at: float
     policy_version: str
 
@@ -130,7 +131,7 @@ class ResultView(StrictModel):
     status: Literal["succeeded", "failed"]
     message: str
     simulated: bool
-    details: DetailsView | SystemDetailsView | McpDetailsView | GithubDetailsView | None = None
+    details: DetailsView | SystemDetailsView | McpDetailsView | GithubDetailsView | FsDetails | None = None
 
 
 class EventView(StrictModel):
@@ -147,6 +148,14 @@ class TaskView(StrictModel):
         expected={'windows.get_cpu_info':'cpu','windows.get_memory_info':'memory','windows.get_power_status':'power','windows.get_disk_usage':'disk','windows.get_system_info':'system','windows.get_output_volume':'audio','windows.set_output_volume':'audio_mutation','windows.set_output_mute':'audio_mutation','windows.list_visible_apps':'apps'}
         if self.result:
             detail=self.result.details
+            from nova.domain.filesystem import TOOLS as FS
+            if isinstance(detail,FsDetails):
+                if detail.operation!=self.action.tool_id:raise ValueError('Filesystem operation mismatch')
+                args=self.action.arguments.model_dump()
+                if (detail.source.model_dump() if detail.source else None)!=args.get('source',args.get('directory')):raise ValueError('Filesystem source mismatch')
+                target={'parent':args['parent'],'name':args['new_name']} if self.action.tool_id=='windows.rename_path' else args.get('destination')
+                if (detail.destination.model_dump() if detail.destination else None)!=target:raise ValueError('Filesystem destination mismatch')
+            elif self.action.tool_id in FS and (detail is not None or self.status=='succeeded'):raise ValueError('Missing filesystem result')
             if isinstance(detail,(McpDetailsView,GithubDetailsView)):
                 if detail.tool_id!=self.action.tool_id or detail.contract_sha256!=self.action.arguments.contract_sha256:raise ValueError('MCP result/tool mismatch')
                 if isinstance(detail,GithubDetailsView):
@@ -172,3 +181,5 @@ class TaskView(StrictModel):
 
 class TaskList(StrictModel):
     tasks: list[TaskView]
+    has_more:bool=False
+    next_cursor:Identifier|None=None

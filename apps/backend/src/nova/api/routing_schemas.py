@@ -42,6 +42,25 @@ class LocalDecision(BaseDecision):
 class ConversationDecision(BaseDecision):
     kind: Literal['conversation']
 
+class McpDecision(BaseDecision):
+    kind: Literal['mcp_request']
+    source: Literal['rule']
+    tool_id: Literal['mcp.github.list_issues','mcp.github.list_pull_requests','mcp.can_help.get_topic','mcp.can_help.search_topics']
+    parameters: dict
+    @model_validator(mode='after')
+    def valid(self):
+        from nova.domain.mcp_intents import valid_request
+        valid_request(self.tool_id,self.parameters)
+        return self
+
+class FilesystemDecision(BaseDecision):
+    kind:Literal['filesystem_request']
+    source:Literal['rule']
+    operation:Literal['list_directory','get_file_info','read_text_file','create_directory','create_text_file','rename_path','copy_file','move_file']
+    target:Annotated[str,Field(min_length=1,max_length=180)]
+    name:Annotated[str,Field(min_length=1,max_length=100)]|None
+    destination:Literal['desktop','documents','selection']|None
+
 
 class ToolDecision(BaseDecision):
     kind: Literal['tool_request']
@@ -66,7 +85,7 @@ class ToolDecision(BaseDecision):
 
 class ClarificationDecision(BaseDecision):
     kind: Literal['clarification']
-    reason: Literal['missing_argument','ambiguous_target','root_selection','multiple_intents','unresolved_reference']
+    reason: Literal['missing_argument','ambiguous_target','root_selection','multiple_intents','unresolved_reference','mcp_repository_missing','mcp_repository_ambiguous','mcp_repository_denied','mcp_arguments','mcp_configuration']
     missing_fields: Annotated[list[Literal['app','query','root','request']],Field(min_length=1,max_length=4)]
 
     @model_validator(mode='after')
@@ -93,4 +112,4 @@ class PlanDecision(BaseDecision):
         if (self.template=='memory_condition')!=(self.threshold is not None):raise ValueError('Threshold mismatch')
         return self
 
-RoutingView=Annotated[LocalDecision|ConversationDecision|ToolDecision|ClarificationDecision|UnsupportedDecision|PlanDecision,Field(discriminator='kind')]
+RoutingView=Annotated[LocalDecision|ConversationDecision|ToolDecision|ClarificationDecision|UnsupportedDecision|PlanDecision|McpDecision|FilesystemDecision,Field(discriminator='kind')]

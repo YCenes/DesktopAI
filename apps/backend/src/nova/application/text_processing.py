@@ -9,5 +9,5 @@ class TextProcessingService:
     def process(self, text: str) -> TextResult:
         return self.router.route(text)
 
-    def resolve(self,text,roots=()):
-        return self.router.resolve(text,roots)
+    def resolve(self,text,roots=(),mcp_repositories=()):
+        return self.router.resolve(text,roots,mcp_repositories)

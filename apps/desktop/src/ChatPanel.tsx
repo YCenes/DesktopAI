@@ -1,4 +1,6 @@
+import {FilesystemTask} from './FilesystemPanel';
 import {PlanOffer} from './PlanPanel';
+import {AssistantMcp} from './AssistantMcp';
 import {CapabilityPanel} from './CapabilityPanel';
 import {ProposalSummary} from './ProposalSummary';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -81,6 +83,8 @@ export function ChatPanel({connected,onAction,onProposal,settingsTarget}:{connec
     {messages.map(m=><div className="chat-turn" key={m.answer.request_id}><article className="chat-message user-message" aria-label="Sizin mesajınız"><small>Siz</small><p>{m.question}</p></article><article className="chat-message assistant-message" aria-label="Can yanıtı"><small>Can <StatusBadge>{m.answer.routing?.kind==='clarification'?'Açıklama gerekli':m.answer.source==='cloud'?'Bulut':'Yerel'}</StatusBadge></small><p>{m.answer.reply}</p>
       <details className="technical-details"><summary>Yanıt kaynağı ve maliyet</summary><p className="note">{m.answer.source==='cloud'?'Bulut yanıtı':m.answer.source==='fake'?'Simülasyon':m.answer.source==='offline'?'Çevrimdışı':'Yerel yanıt'} · Tahmin: {m.answer.estimated_usd??'0'} USD · Kayıt: {m.answer.actual_usd??(m.answer.usage_known?'0':'bilinmiyor')} USD</p></details>
       {m.answer.routing?.kind==='plan_proposal'&&<PlanOffer connected={connected} text={m.question} route={m.answer.routing}/>}
+      {m.answer.routing?.kind==='filesystem_request'&&<FilesystemTask connected={connected} goal={m.question}/>}
+      {m.answer.routing?.kind==='mcp_request'&&<AssistantMcp connected={connected} route={m.answer.routing}/>}
       {m.answer.routing?.kind==='clarification'&&m.answer.routing.reason==='multiple_intents'&&<PlanOffer connected={connected} text={m.question}/>}
       {m.answer.routing?.kind==='tool_request'&&<ProposalSummary route={m.answer.routing}/>}
       {(m.answer.action||m.answer.routing?.kind==='tool_request') && <button disabled={!connected||!!pending} onClick={()=>{

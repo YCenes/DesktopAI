@@ -13,6 +13,7 @@ class ToolRegistry:
     def __init__(self, windows=None):
         self.windows = windows
         self.mcp=None
+        self.filesystem=None
         self._tools = {
             "fake.open_app": ToolDefinition("fake.open_app", ("app_id",), ("simulation.apps",),
                 "simulated_launch", "high", "Yalnızca sahte uygulama açılış sonucu oluşturulur; Windows kontrol edilmez."),
@@ -35,6 +36,10 @@ class ToolRegistry:
                 'external_search','high','Arama terimleri Google hizmetine varsayılan tarayıcı üzerinden gönderilir. Sayfa içeriği okunmaz.',False)
 
     def resolve(self, tool_id: str) -> ToolDefinition:
+        from nova.domain.filesystem import TOOLS as FS,MODELS,MUTATIONS as FM
+        if tool_id in FS:
+            from dataclasses import fields
+            return ToolDefinition(tool_id,tuple(x.name for x in fields(MODELS[tool_id])),('windows.filesystem.'+FS[tool_id],),'filesystem_mutation' if tool_id in FM else 'filesystem_read','high' if tool_id in FM else 'low','Tam kaynak/hedef önizlemesine bağlı yerel dosya işlemi; overwrite ve otomatik tekrar yok.',False)
         from nova.domain.github_mcp import TOOLS as GITHUB,SCOPE as GS
         if tool_id in GITHUB:return ToolDefinition(tool_id,('profile_sha256','credential_revision','server_admission_id','tool_admission_id','connection_epoch','revision','contract_sha256','parameters'),(GS,),'mcp_remote_read','low','Seçili repository bilgisi GitHub hizmetine gönderilir; sonuç yerel geçmişte tutulur.',False)
         from nova.domain.mcp import TOOLS,SCOPE
@@ -45,6 +50,11 @@ class ToolRegistry:
 
     def validate(self, action: ActionRequest) -> ToolDefinition:
         identifier(action.task_id); identifier(action.action_id)
+        from nova.domain.filesystem import TOOLS as FS,arguments as fs_arguments
+        if action.tool_id in FS:
+            parsed=fs_arguments(action.tool_id,asdict(action.arguments))
+            if type(parsed) is not type(action.arguments) or action.scope!='windows.filesystem.'+FS[action.tool_id]:raise TaskError('FS_ARGUMENTS_INVALID','Dosya sözleşmesi veya kapsamı geçersiz.',422)
+            return self.resolve(action.tool_id)
         from nova.domain.github_mcp import TOOLS as GITHUB,SCOPE as GS,validate_arguments as github_arguments
         if action.tool_id in GITHUB:
             github_arguments(action.tool_id,action.arguments)
@@ -91,6 +101,10 @@ class ToolRegistry:
         if type(args) is not dict or set(args) != set(tool.argument_schema):
             raise TaskError("ARGUMENTS_INVALID", "Araç argümanları geçersiz.", 422)
         from nova.domain.mcp import TOOLS,McpArguments
+        from nova.domain.filesystem import TOOLS as FS,arguments as fs_arguments
+        if tool.tool_id in FS:
+            action=ActionRequest(data['task_id'],data['action_id'],data['tool_id'],fs_arguments(tool.tool_id,args),data['scope'])
+            self.validate(action);return action
         from nova.domain.github_mcp import TOOLS as GITHUB,GithubArguments
         if tool.tool_id in GITHUB:
             action=ActionRequest(data['task_id'],data['action_id'],data['tool_id'],GithubArguments(**args),data['scope'])
@@ -115,13 +129,15 @@ class ToolRegistry:
 
     def execute(self, action: ActionRequest, deadline: float, *, policy_version=None,resource_binding=None) -> ExecutionResult:
         self.validate(action)
+        from nova.domain.filesystem import TOOLS as FS
+        if action.tool_id in FS:return self.filesystem.execute(action,deadline,policy_version)
         if action.tool_id.startswith('fake.'):
             return self.simulate(action)
         if action.tool_id.startswith('mcp.'):
             return self.mcp.execute(action,deadline,policy_version)
         from contextlib import nullcontext
         with self.mcp.execution_lease(policy_version) if self.mcp else nullcontext():
-            native_policy=self.windows.policy_version if self.mcp and self.mcp.generation else policy_version
+            native_policy=self.windows.policy_version if (self.mcp and self.mcp.generation) or (self.filesystem and self.filesystem.generation) else policy_version
             if action.tool_id in SYSTEM_TOOLS:
                 return self.windows.execute(action,deadline,expected_policy=native_policy,resource_binding=resource_binding)
             if self.windows.app_permissions:
@@ -137,6 +153,9 @@ class PermissionService:
     @property
     def version(self):
         value=self.registry.windows.policy_version if self.registry.windows else self._version
+        if self.registry.filesystem and self.registry.filesystem.generation:
+            from nova.domain.filesystem import digest
+            value='filesystem-policy-'+digest([value,self.registry.filesystem.generation])[:32]
         if self.registry.mcp and self.registry.mcp.generation:
             from nova.domain.mcp import digest
             return 'mcp-policy-'+digest([value,self.registry.mcp.generation])[:32]
@@ -153,6 +172,16 @@ class PermissionService:
             return PermissionDecision("deny", "Araç, argüman veya kapsam desteklenmiyor.", self.version, "high")
         if tool.risk not in ("low", "high"):
             return PermissionDecision("deny", "Tanımlanmayan risk için izin verilmez.", self.version, "high")
+        from nova.domain.filesystem import TOOLS as FS
+        if action.tool_id in FS:
+            try:
+                if self.registry.filesystem is None:raise TaskError('FS_UNAVAILABLE','Dosya araçları kullanılamıyor.')
+                gate=self.registry.filesystem.gate
+                if not gate.acquire(blocking=False):raise TaskError('FS_BUSY','Önceki dosya işlemi sürüyor; yeni işlem yürütülmedi.')
+                try:self.registry.filesystem.authorize(action)
+                finally:gate.release()
+            except TaskError as e:return PermissionDecision('deny',e.message,self.version,tool.risk,e.code)
+            return PermissionDecision('require_approval' if tool.risk=='high' else 'allow','Dosya değişimi için ayrı ekran onayı gerekir.' if tool.risk=='high' else 'Sınırlı yerel okuma izni doğrulandı.',self.version,tool.risk)
         if action.tool_id.startswith('mcp.'):
             try:self.registry.mcp.bound(action,True)
             except TaskError as error:return PermissionDecision('deny','MCP oturum izni veya araç kabulü geçerli değil.',self.version,'low',error.code)

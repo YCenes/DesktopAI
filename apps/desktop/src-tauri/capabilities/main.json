@@ -5,6 +5,7 @@
     "main"
   ],
   "permissions": [
+    "allow-filesystem-request",
     "allow-plan-request",
     "allow-planner-request",
     "allow-system-permissions", "allow-configure-system-permissions",

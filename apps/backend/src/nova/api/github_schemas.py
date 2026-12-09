@@ -56,7 +56,15 @@ class GithubTool(Strict):
             g.definition(self.schema_value)
             if self.schema_value['name']!=self.name or g.digest(self.schema_value)!=self.contract_sha256:raise ValueError('schema identity')
         return self
+class ResourceLimit(Strict):
+    stage:Literal['transport','sse','json','schema','discovery','arguments','result']
+    category:Literal['response_bytes','sse_line_bytes','sse_event_bytes','json_bytes','json_depth','json_nodes','key_characters','array_items','schema_visits','schema_depth','tool_count']
+    configured:Annotated[int,Field(ge=1,le=2**53-2)]
+    observed_min:Annotated[int,Field(ge=1,le=2**53-2)]
+    @model_validator(mode='after')
+    def valid(self):g.validate_resource_limit(self.model_dump());return self
 class GithubDiagnostic(Strict):
+    resource_limit:ResourceLimit|None=None
     diagnostic_id:Id
     operation:Literal['connect','discover','listing']
     error_code:Annotated[str,Field(pattern='^[A-Z_]{1,64}$')]
@@ -73,6 +81,7 @@ class GithubDiagnostic(Strict):
 class GithubState(Strict):
     connection_stage:Literal['disconnected','client_ready','protocol_verified','tools_ready','failed']
     diagnostic:GithubDiagnostic|None
+    diagnostic_current:bool
     profile_id:Literal['github_remote_read_v1']
     endpoint:Literal['https://api.githubcopilot.com/mcp/readonly']
     protocol:Literal['2026-07-28']
@@ -92,6 +101,7 @@ class GithubState(Strict):
     failure_code:Annotated[str,Field(pattern='^[A-Z_]{1,64}$')]|None
     @model_validator(mode='after')
     def valid(self):
+        if self.diagnostic_current and (self.connection_stage!='failed' or self.diagnostic is None or self.failure_code!=self.diagnostic.error_code):raise ValueError('diagnostic freshness')
         if self.profile_sha256!=g.PROFILE_HASH or len({t.name for t in self.tools})!=3 or self.connected!=(self.connection_epoch is not None) or (self.discovered or self.permission_enabled) and not self.connected:raise ValueError('state identity')
         expected='tools_ready' if self.connected and self.discovered and all(t.discovered for t in self.tools) else 'protocol_verified' if self.connected and self.discovered else 'client_ready' if self.connected else self.connection_stage
         if self.connection_stage!=expected or not self.connected and self.connection_stage not in ('disconnected','failed'):raise ValueError('connection stage')

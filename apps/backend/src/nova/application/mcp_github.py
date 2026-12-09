@@ -43,7 +43,7 @@ class GithubProfile:
         observation=getattr(getattr(runtime,'process',None),'observation',{})
         category='authentication' if code in ('MCP_REMOTE_UNAUTHORIZED','MCP_REMOTE_FORBIDDEN') else 'schema' if 'SCHEMA' in code or code in ('MCP_TOOL_UNSUPPORTED','MCP_TOOL_COLLISION') else 'timeout' if 'TIMEOUT' in code else 'protocol' if 'PROTOCOL' in code or code in ('MCP_METHOD_UNSUPPORTED','MCP_REMOTE_INCOMPATIBLE') else 'transport' if any(x in code for x in ('CONNECT','CONNECTION','TRANSPORT','DISCONNECTED','TLS','DNS','ADDRESS','HTTP','CONTENT','ENCODING','STREAM')) else 'configuration' if any(x in code for x in ('CONFIG','CREDENTIAL','ADMITTED','ALREADY','SDK')) else 'unknown'
         d=dict(diagnostic_id=str(uuid4()),operation=operation,error_code=code,category=category,
-            method=observation.get('method'),http_status=observation.get('http_status'),response_kind=observation.get('response_kind'),jsonrpc_error_code=observation.get('jsonrpc_error_code'),server_versions=observation.get('server_versions'),unrecognized_version=observation.get('unrecognized_version',False),validation_locations=getattr(runtime,'validation_locations',[])[:8],credential_revision=self.credential()['revision'],recorded_at_ms=time.time_ns()//1000000)
+            method=observation.get('method'),http_status=observation.get('http_status'),response_kind=observation.get('response_kind'),jsonrpc_error_code=observation.get('jsonrpc_error_code'),server_versions=observation.get('server_versions'),unrecognized_version=observation.get('unrecognized_version',False),resource_limit=getattr(error,'resource_limit',None) or getattr(runtime,'resource_limit',None),validation_locations=getattr(runtime,'validation_locations',[])[:8],credential_revision=self.credential()['revision'],recorded_at_ms=time.time_ns()//1000000)
         validate_diagnostic(d);self.last_diagnostic=d
         with self.owner.storage(True).transaction() as db:self.put(db,'connection-diagnostic',d)
     def cooldown(self):
@@ -113,7 +113,9 @@ class GithubProfile:
                 admission_id=r['admission_id'] if r else None,revision=r['revision'] if r else 0,
                 admitted=bool(r and r['credential_revision']==c['revision'] and server and r['server_admission_id']==server['admission_id']),enabled=bool(r and r['enabled'] and r['credential_revision']==c['revision'])))
         stage='failed' if self.runtime and not connected else 'tools_ready' if connected and self.owner.discovered and len(self.schemas)==3 else 'protocol_verified' if connected and self.owner.discovered else 'client_ready' if connected else 'disconnected'
-        return dict(connection_stage=stage,diagnostic=self.last_diagnostic or self.read('connection-diagnostic'),profile_id=PROFILE,endpoint=ENDPOINT,protocol=PROTOCOL,profile_sha256=PROFILE_HASH,config_sha256=self.config_hash(c),
+        # A persisted failure survives restart, but is not a failure of this runtime.
+        diagnostic_current=bool(stage=='failed' and self.last_diagnostic and self.runtime and self.runtime.failure==self.last_diagnostic['error_code'])
+        return dict(connection_stage=stage,diagnostic=self.last_diagnostic or self.read('connection-diagnostic'),diagnostic_current=diagnostic_current,profile_id=PROFILE,endpoint=ENDPOINT,protocol=PROTOCOL,profile_sha256=PROFILE_HASH,config_sha256=self.config_hash(c),
             credential_ready=bool(c['ciphertext']),credential_revision=c['revision'],repositories=c['repositories'],server_admitted=bool(server and server['config_sha256']==self.config_hash(c)),
             connected=connected,connection_epoch=self.owner.epoch if connected else None,discovered=bool(connected and self.owner.discovered),permission_enabled=bool(connected and self.owner.permission),
             revision=self.owner.generation,tool_call_count=self.runtime.sent_calls if self.runtime else 0,tools=tools,failure_code=(self.runtime.failure if self.runtime else None) or self.owner.last_error)
@@ -147,7 +149,8 @@ class GithubProfile:
     def ready(self):
         self.cooldown()
         c=self.credential();s=self.read('server')
-        if not self.runtime or not self.runtime.ready():invalid((self.runtime.failure if self.runtime else None) or 'MCP_DISCONNECTED')
+        if not self.runtime:invalid('MCP_DISCONNECTED')
+        if not self.runtime.ready():self.runtime.fail(self.runtime.failure or 'MCP_DISCONNECTED')
         if not c['ciphertext'] or not s or s['config_sha256']!=self.config_hash(c):invalid('MCP_CONFIG_CHANGED')
         return c,s
     @managed
@@ -248,7 +251,7 @@ class GithubProfile:
             try:
                 result=runtime.call(a.tool_id.rsplit('.',1)[1],a.arguments.parameters,gate,deadline)
                 if result.get('resultType')=='input_required':invalid('MCP_INPUT_REQUIRED_UNSUPPORTED')
-                if result.get('isError'):invalid('MCP_TOOL_ERROR')
+                if result.get('isError'):tool_error(result,getattr(runtime.process,'observation',{}))
                 secret=runtime.process.secret
                 details=normalize(a.tool_id,a.arguments.parameters,result,r['definition'],secret)
                 return ExecutionResult('succeeded','GitHub salt okunur sonucu alındı; içerik yerel geçmişte saklanır.',False,details)

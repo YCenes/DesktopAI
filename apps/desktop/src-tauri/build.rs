@@ -1,6 +1,7 @@
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "filesystem_request",
             "application_permissions",
             "system_permissions",
             "plan_request",

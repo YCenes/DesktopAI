@@ -216,7 +216,48 @@ struct Tool {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ResourceLimit {
+    stage: String,
+    category: String,
+    configured: u64,
+    observed_min: u64,
+}
+impl ResourceLimit {
+    fn valid(&self) -> bool {
+        [
+            "transport",
+            "sse",
+            "json",
+            "schema",
+            "discovery",
+            "arguments",
+            "result",
+        ]
+        .contains(&self.stage.as_str())
+            && [
+                "response_bytes",
+                "sse_line_bytes",
+                "sse_event_bytes",
+                "json_bytes",
+                "json_depth",
+                "json_nodes",
+                "key_characters",
+                "array_items",
+                "schema_visits",
+                "schema_depth",
+                "tool_count",
+            ]
+            .contains(&self.category.as_str())
+            && rev(self.configured)
+            && self.configured > 0
+            && rev(self.observed_min)
+            && self.observed_min > self.configured
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Diagnostic {
+    resource_limit: Option<ResourceLimit>,
     diagnostic_id: String,
     operation: String,
     error_code: String,
@@ -233,7 +274,8 @@ struct Diagnostic {
 }
 impl Diagnostic {
     fn valid(&self) -> bool {
-        identifier(&self.diagnostic_id).is_ok()
+        self.resource_limit.as_ref().is_none_or(|v| v.valid())
+            && identifier(&self.diagnostic_id).is_ok()
             && ["connect", "discover", "listing"].contains(&self.operation.as_str())
             && !self.error_code.is_empty()
             && self.error_code.len() <= 64
@@ -296,6 +338,7 @@ impl Diagnostic {
 struct State {
     connection_stage: String,
     diagnostic: Option<Diagnostic>,
+    diagnostic_current: bool,
     profile_id: String,
     endpoint: String,
     protocol: String,
@@ -351,7 +394,8 @@ pub fn decode(v: Value, preview: bool) -> Result<Value, TextError> {
     } else {
         "disconnected"
     };
-    if s.connection_stage != expected || s.diagnostic.as_ref().is_some_and(|d| !d.valid()) {
+    if s.connection_stage != expected || s.diagnostic.as_ref().is_some_and(|d| !d.valid())
+        || s.diagnostic_current && (s.connection_stage != "failed" || s.diagnostic.as_ref().is_none_or(|d| s.failure_code.as_ref() != Some(&d.error_code))) {
         return Err(TextError::contract());
     }
     if s.profile_id != "github_remote_read_v1"
@@ -442,6 +486,15 @@ enum Request {
     #[serde(rename = "mcp_github_submit")]
     Submit { ticket: String, request_id: String },
 }
+fn preview_parameters(name: &str, p: &Value) -> Result<(), TextError> {
+    if name == "get_file_contents" && !["ref", "sha"].iter().any(|key| p[*key].as_str().is_some_and(|s| !s.is_empty())) {
+        return Err(TextError::local("MCP_REFERENCE_REQUIRED", "Dosya okumak için açık refs/heads/... veya refs/tags/... referansı ya da tam commit SHA girin."));
+    }
+    if !parameters(name, p, false) {
+        return Err(TextError::local("MCP_ARGUMENTS_INVALID", "GitHub araç girdileri geçersiz; repository, dosya yolu ve açık referansı kontrol edin."));
+    }
+    Ok(())
+}
 pub async fn request(
     window: tauri::WebviewWindow,
     state: tauri::State<'_, Arc<Supervisor>>,
@@ -531,9 +584,7 @@ pub async fn request(
             name,
             parameters: p,
         } => {
-            if !parameters(&name, &p, false) {
-                return Err(TextError::contract());
-            }
+            preview_parameters(&name, &p)?;
             ("preview", Some(json!({"name":name,"parameters":p})))
         }
         Request::Submit { ticket, request_id } => {
@@ -568,6 +619,44 @@ pub async fn request(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn file_preview_validation_and_backend_task_roundtrip() {
+        for args in [json!({"owner":"example","repo":"demo","path":"README.md","ref":""}), json!({"owner":"example","repo":"demo","path":"README.md"})] {
+            assert_eq!(preview_parameters("get_file_contents", &args).unwrap_err().error_code, "MCP_REFERENCE_REQUIRED");
+        }
+        for reference in ["refs/heads/main", "refs/tags/v1"] {
+            preview_parameters("get_file_contents", &json!({"owner":"example","repo":"demo","path":"README.md","ref":reference})).unwrap();
+        }
+        assert_eq!(preview_parameters("get_file_contents", &json!({"owner":"example","repo":"demo","path":"README.md","ref":"main"})).unwrap_err().error_code, "MCP_ARGUMENTS_INVALID");
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let out = std::process::Command::new(root.join(".venv/Scripts/python.exe"))
+            .arg(root.join("apps/backend/tests/github_file_fixture.py")).current_dir(&root)
+            .env("NOVA_LOAD_LOCAL_ENV", "0").env_remove("AI_GATEWAY_API_KEY").output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+        for preview in data["previews"].as_array().unwrap() { decode(preview.clone(), true).unwrap(); }
+        for task in data["tasks"].as_array().unwrap() {
+            serde_json::from_value::<crate::tasks::TaskView>(task.clone()).unwrap().validate().unwrap();
+        }
+        assert_eq!(data["tasks"][3]["error_code"], "MCP_TOOL_ERROR");
+        assert_eq!(data["requests"], 7);
+    }
+    #[test]
+    fn hosted_file_formats_backend_payload_roundtrip() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let out = std::process::Command::new(root.join(".venv/Scripts/python.exe"))
+            .arg(root.join("apps/backend/tests/github_file_fixture.py")).arg("--formats").current_dir(&root)
+            .env("NOVA_LOAD_LOCAL_ENV", "0").env_remove("AI_GATEWAY_API_KEY").output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+        for task in data["tasks"].as_array().unwrap() {
+            serde_json::from_value::<crate::tasks::TaskView>(task.clone()).unwrap().validate().unwrap();
+        }
+        assert_eq!(data["tasks"][0]["result"]["details"]["data"]["path"], ".gitignore");
+        assert_eq!(data["tasks"][1]["result"]["details"]["data"]["text"], "");
+        assert_eq!(data["tasks"][3]["error_code"], "MCP_REMOTE_FILE_UNSUPPORTED");
+        assert!(data["tasks"][3]["result"]["message"].as_str().unwrap().contains("[uri_mismatch]"));
+    }
     #[test]
     fn authenticated_http_fixture_sqlite_roundtrip() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -634,6 +723,23 @@ mod tests {
 #[cfg(test)]
 mod discovery_regression_tests {
     use super::*;
+    #[test]
+    fn deep_discovery_backend_payloads_roundtrip() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let out = std::process::Command::new(root.join(".venv/Scripts/python.exe"))
+            .arg(root.join("apps/backend/tests/github_depth_fixture.py"))
+            .current_dir(&root)
+            .env("NOVA_LOAD_LOCAL_ENV", "0")
+            .env_remove("AI_GATEWAY_API_KEY")
+            .output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let values: Value = serde_json::from_slice(&out.stdout).unwrap();
+        for (_, v) in values.as_object().unwrap() {
+            assert!(v["wire_nesting"].as_u64().unwrap() > 16);
+            assert_eq!(v["state"]["tool_call_count"], json!(0));
+            decode(v["state"].clone(), false).unwrap();
+        }
+    }
     #[test]
     fn authenticated_discovery_failure_payloads_remain_strict() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
